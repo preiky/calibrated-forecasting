@@ -32,10 +32,10 @@ code,pre{font-size:.90em}.note{color:#333}
 <section id="own-study">
 <h2>Forecast responses for your own study</h2>
 <ol>
-<li>Describe who will answer, what they will see and what they will rate. In R, <code>make_forecast_prompts()</code> creates all seven requests for each condition and includes any vignette image you supply.</li>
-<li>Submit the three decision requests and the four generative requests through the interfaces in your guide. Save the per-rating probabilities, individual ratings, percentages, mean and standard deviation.</li>
-<li>Enter those values with <code>save_model_outputs()</code> once per condition. It counts the individual ratings, normalizes the vectors and writes the input files.</li>
-<li>Run <code>run_forecast()</code>. Open <code>probabilities.csv</code> for the predicted response distribution and <code>contrasts.csv</code> for predicted differences. Save the forecast before examining the target outcomes.</li>
+<li>Download the R project and copy <code>study.R</code> into the local <code>work</code> folder. Enter who will answer, what they will see, what they will rate and the path to any vignette image.</li>
+<li>Use the guide to set up Ollama for local Clef-Flash and Qwen, or to create an OpenAI project API key for GPT-6 Luna.</li>
+<li>Run your study file in R. Preview the request count first, then enable execution. The script sends the full set of model requests and calibrates the responses.</li>
+<li>Open <code>forecast.png</code> in the results folder. It shows the predicted distributions, condition means and standard deviations, and the raw and standardized contrasts.</li>
 </ol>
 <p><a href="https://github.com/preiky/calibrated-forecasting#run-a-forecast-for-your-study">Download the R code and choose a guide</a>.</p>
 </section>
@@ -48,7 +48,7 @@ code,pre{font-size:.90em}.note{color:#333}
 </section>
 <section id="requests">
 <h2>2. Run all seven model requests</h2>
-<p>Send all seven requests for each condition. Attach that condition's vignette image to every request. R uses the six direct forecasts and reconstructs two additional distributions from the mean and SD.</p>
+<p>R runs all seven forecast types for each condition and includes that condition's image with each request. R uses the six direct forecasts and reconstructs two additional distributions from the mean and SD.</p>
 <div class="scroll"><table><thead><tr><th scope="col">Request</th><th scope="col">Interface</th><th scope="col">Instruction</th><th scope="col">Output</th></tr></thead><tbody>
 <tr><th scope="row">01 · D.A</th><td>Decision</td><td>Answer as a participant</td><td>Save all choice probabilities.</td></tr>
 <tr><th scope="row">02 · G.A</th><td>Generative</td><td>Answer as a participant</td><td>Repeat one rating per session and count the ratings.</td></tr>
@@ -122,8 +122,8 @@ Return two numbers: the mean and the standard deviation, in original rating unit
 </details>
 </section>
 <section id="input">
-<h2>3. Enter the model outputs in R input files</h2>
-<p>Use one row per rating and source in <code>direct.csv</code> and one row per mean-and-SD estimate in <code>moments.csv</code>. These synthetic rows show how the fields are filled.</p>
+<h2>3. Inspect the generated model input files</h2>
+<p>R saves one row per rating and source in <code>direct.csv</code> and one row per mean-and-SD estimate in <code>moments.csv</code>. These synthetic rows show how the fields are filled.</p>
 <pre><code>direct.csv
 condition,source,rating,probability
 university_degree,G.P,50,0.0181
@@ -141,7 +141,7 @@ degree_minus_no_degree,university_degree,1,1</code></pre>
 <h2>4. Read the calibrated forecast</h2>
 <p>Both forecasts use the same synthetic model outputs. No target outcomes have been collected in this example. The with-data route also fits on two hypothetical historical groups.</p>
 <details open><summary>Without human data</summary>
-<p>The SD ratio is <strong>0.495</strong>, so the rule selects <code>G.P</code>. All eight sources agree on the direction. The predicted contrast changes from <strong>+11.09</strong> to <strong>+12.20</strong> points.</p>
+<p>The SD ratio is <strong>0.495</strong>, so the rule selects <code>G.P</code>. All eight sources agree on the direction. The predicted contrast changes from <strong>+11.09</strong> to <strong>+12.20</strong> points. The standardized effect is <strong>+0.67</strong>. <a href="https://github.com/preiky/calibrated-forecasting/blob/main/docs/assets/forecast-without.png">View the R figure</a>.</p>
 <div class="result-grid"><table><caption>Calibrated condition summaries</caption><thead><tr><th scope="col">Condition</th><th scope="col">Mean</th><th scope="col">SD</th></tr></thead><tbody><tr><th scope="row">No university degree</th><td>48.51</td><td>18.30</td></tr><tr><th scope="row">University degree</th><td>60.71</td><td>17.97</td></tr></tbody></table><table class="chart"><caption>Predicted percentage of ratings in each interval</caption><thead><tr><th scope="col">Rating interval</th><th scope="col">No degree</th><th scope="col">Degree</th></tr></thead><tbody><tr><th scope="row">0–9</th><td><span class="bar series-0" style="--fraction:4.43%"></span><span>1.6%</span></td><td><span class="bar series-1" style="--fraction:0.77%"></span><span>0.3%</span></td></tr>
 <tr><th scope="row">10–19</th><td><span class="bar series-0" style="--fraction:12.36%"></span><span>4.3%</span></td><td><span class="bar series-1" style="--fraction:3.08%"></span><span>1.1%</span></td></tr>
 <tr><th scope="row">20–29</th><td><span class="bar series-0" style="--fraction:27.35%"></span><span>9.6%</span></td><td><span class="bar series-1" style="--fraction:9.50%"></span><span>3.3%</span></td></tr>
@@ -153,7 +153,7 @@ degree_minus_no_degree,university_degree,1,1</code></pre>
 <tr><th scope="row">80–89</th><td><span class="bar series-0" style="--fraction:10.15%"></span><span>3.6%</span></td><td><span class="bar series-1" style="--fraction:30.10%"></span><span>10.5%</span></td></tr>
 <tr><th scope="row">90–100</th><td><span class="bar series-0" style="--fraction:3.29%"></span><span>1.2%</span></td><td><span class="bar series-1" style="--fraction:14.90%"></span><span>5.2%</span></td></tr></tbody></table></div></details>
 <details><summary>With historical human data</summary>
-<p>The bounded-normal forecast receives <strong>16.0%</strong> weight. With the historical corrections applied, the predicted contrast is <strong>+9.97</strong> points.</p>
+<p>The bounded-normal forecast receives <strong>16.0%</strong> weight. With the historical corrections applied, the predicted contrast is <strong>+9.97</strong> points. The standardized effect is <strong>+0.56</strong>. <a href="https://github.com/preiky/calibrated-forecasting/blob/main/docs/assets/forecast-with.png">View the R figure</a>.</p>
 <div class="result-grid"><table><caption>Calibrated condition summaries</caption><thead><tr><th scope="col">Condition</th><th scope="col">Mean</th><th scope="col">SD</th></tr></thead><tbody><tr><th scope="row">No university degree</th><td>50.62</td><td>17.93</td></tr><tr><th scope="row">University degree</th><td>60.59</td><td>17.54</td></tr></tbody></table><table class="chart"><caption>Predicted percentage of ratings in each interval</caption><thead><tr><th scope="col">Rating interval</th><th scope="col">No degree</th><th scope="col">Degree</th></tr></thead><tbody><tr><th scope="row">0–9</th><td><span class="bar series-0" style="--fraction:2.91%"></span><span>1.0%</span></td><td><span class="bar series-1" style="--fraction:0.72%"></span><span>0.3%</span></td></tr>
 <tr><th scope="row">10–19</th><td><span class="bar series-0" style="--fraction:9.17%"></span><span>3.2%</span></td><td><span class="bar series-1" style="--fraction:2.76%"></span><span>1.0%</span></td></tr>
 <tr><th scope="row">20–29</th><td><span class="bar series-0" style="--fraction:22.38%"></span><span>7.8%</span></td><td><span class="bar series-1" style="--fraction:8.69%"></span><span>3.0%</span></td></tr>

@@ -1,5 +1,6 @@
 # Source this script in R, or run it with Rscript, from the repository folder.
 source("src/R/calibration.R")
+source("src/R/plot.R")
 
 write_output <- function(table, directory, name) {
   write.csv(table, file.path(directory, paste0(name, ".csv")), row.names = FALSE)
@@ -21,10 +22,17 @@ save_forecast <- function(d, p, out) {
     data.frame(condition = id, rating = d$ratings[[id]], probability = p[[id]])
   }))
   write_output(probabilities, out, "probabilities")
-  write_output(data.frame(condition = d$ids, mean = values$means, sd = values$sds),
-               out, "conditions")
-  write_output(data.frame(contrast = as.character(rownames(d$C)), forecast = values$effects),
-               out, "contrasts")
+  conditions <- data.frame(condition = d$ids, mean = values$means, sd = values$sds)
+  marginal_sd <- vapply(seq_len(nrow(d$C)), function(i) {
+    sqrt(mean(values$sds[d$C[i, ] != 0]^2))
+  }, 0.0)
+  standardized <- values$effects / marginal_sd
+  standardized[marginal_sd == 0] <- NA_real_
+  contrasts <- data.frame(contrast = as.character(rownames(d$C)), forecast = values$effects,
+                          marginal_sd = marginal_sd, standardized_effect = standardized)
+  write_output(conditions, out, "conditions")
+  write_output(contrasts, out, "contrasts")
+  plot_forecast(d, p, conditions, contrasts, file.path(out, "forecast.png"))
   invisible(values)
 }
 
