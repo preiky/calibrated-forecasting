@@ -1,16 +1,21 @@
-# Create a small synthetic study locally. Run from the repository folder in R.
-make_example <- function(directory = "work/demo") {
-  if (file.exists(directory)) {
-    stop("This folder already exists. Choose a new name, for example work/demo2.")
-  }
+# English Norstat-inspired example. All probabilities and counts are synthetic.
+source("src/R/calibration.R", local = TRUE)
+source("src/R/prompts.R", local = TRUE)
 
+make_example <- function(directory = "work/norstat_example") {
+  if (file.exists(directory)) stop("Choose a new example folder: ", directory)
   target <- file.path(directory, "target")
   history <- file.path(directory, "history")
   dir.create(target, recursive = TRUE)
   dir.create(history)
-  ratings <- 1:5
-  sources <- c("G.P", "G.R", "D.A", "G.A", "D.P", "D.R")
-  source_shift <- setNames(c(0.03, -0.10, 0.09, -0.16, -0.04, 0.13), sources)
+  ratings <- 0:100
+  offsets <- setNames(c(0, -3, 4, -5, -1, 3), direct_sources)
+  spreads <- setNames(c(19, 17, 17, 9, 20, 18), direct_sources)
+
+  distribution <- function(center, spread) {
+    probability <- dnorm(ratings, center, spread)
+    probability / sum(probability)
+  }
 
   write_design <- function(folder, ids, centers, labels) {
     write.csv(data.frame(condition = ids, weight = rep(1 / length(ids), length(ids))),
@@ -19,34 +24,45 @@ make_example <- function(directory = "work/demo") {
                          coefficient = rep(c(-1, 1), length(labels)),
                          weight = rep(1 / length(labels), length(ids))),
               file.path(folder, "contrasts.csv"), row.names = FALSE)
-    direct <- expand.grid(rating = ratings, source = sources, condition = ids,
-                          stringsAsFactors = FALSE)
-    center <- centers[match(direct$condition, ids)]
-    probability <- (center - 1) / 4 + source_shift[direct$source]
-    direct$probability <- dbinom(direct$rating - 1, 4, probability)
-    write.csv(direct[c("condition", "source", "rating", "probability")],
-              file.path(folder, "direct.csv"), row.names = FALSE)
-    write.csv(data.frame(condition = ids, mean = centers + 0.10, sd = 1,
-                         weight = 1), file.path(folder, "moments.csv"), row.names = FALSE)
+    direct <- do.call(rbind, lapply(seq_along(ids), function(i) {
+      do.call(rbind, lapply(direct_sources, function(method) {
+        data.frame(condition = ids[i], source = method, rating = ratings,
+                   probability = distribution(centers[i] + offsets[method], spreads[method]))
+      }))
+    }))
+    write.csv(direct, file.path(folder, "direct.csv"), row.names = FALSE)
+    write.csv(data.frame(condition = ids, mean = centers + 2, sd = 18, weight = 1),
+              file.path(folder, "moments.csv"), row.names = FALSE)
   }
 
-  write_counts <- function(path, ids, counts) {
-    write.csv(data.frame(condition = rep(ids, each = length(ratings)),
-                         rating = rep(ratings, length(ids)), count = counts),
-              path, row.names = FALSE)
+  write_counts <- function(name, ids, centers) {
+    counts <- do.call(rbind, lapply(seq_along(ids), function(i) {
+      data.frame(condition = ids[i], rating = ratings,
+                 count = round(500 * distribution(centers[i], 19)))
+    }))
+    write.csv(counts, file.path(directory, name), row.names = FALSE)
   }
 
-  target_ids <- c("brief", "detailed")
-  history_ids <- c("task1_brief", "task1_detailed", "task2_brief", "task2_detailed")
-  write_design(target, target_ids, c(2.5, 3.4), "detailed_minus_brief")
-  write_design(history, history_ids, c(2.4, 3.3, 2.6, 3.5),
-               c("task1_detailed_minus_brief", "task2_detailed_minus_brief"))
-  write_counts(file.path(directory, "history_counts.csv"), history_ids,
-               c(14, 30, 32, 18, 6, 3, 11, 28, 39, 19,
-                 8, 26, 36, 24, 6, 2, 8, 23, 42, 25))
-  write_counts(file.path(directory, "target_counts.csv"), target_ids,
-               c(12, 28, 34, 20, 6, 2, 9, 23, 40, 26))
+  target_ids <- c("no_university_degree", "university_degree")
+  history_ids <- c("pilot1_no_degree", "pilot1_degree", "pilot2_no_degree", "pilot2_degree")
+  write_design(target, target_ids, c(49, 61), "degree_minus_no_degree")
+  write_design(history, history_ids, c(43, 55, 54, 67), c("pilot1_degree", "pilot2_degree"))
+  write_counts("history_counts.csv", history_ids, c(45, 56, 57, 65))
+  write_counts("target_counts.csv", target_ids, c(50, 62))
+  for (i in seq_along(target_ids)) {
+    image <- file.path("docs/assets", paste0(gsub("_", "-", target_ids[i]), ".png"))
+    make_forecast_prompts(
+      file.path(directory, "prompts", target_ids[i]),
+      population = "Swedish adults recruited through Norstat",
+      materials = paste("A hiring manager evaluated male candidates.",
+                        "The image shows two simplified applicant profiles and the manager's interview decisions."),
+      question = "How moral do you think the hiring manager seems as a person?",
+      ratings = ratings,
+      anchors = "0 = Not at all moral; 100 = Extremely moral",
+      image = image
+    )
+  }
 
-  message("Synthetic example created in ", directory, ".")
+  message("Example files created in ", directory, ".")
   invisible(directory)
 }

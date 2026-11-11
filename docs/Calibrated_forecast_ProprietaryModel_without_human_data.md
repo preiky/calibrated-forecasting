@@ -1,80 +1,125 @@
 # Calibrated forecast without human data for proprietary models
 
-Use this workflow when you want a forecast of responses on an ordered rating scale and have no relevant human ratings for calibration. The method uses a fixed rule. The result gives a probability for each rating, a predicted mean and standard deviation (SD) for each condition, and a predicted difference for each planned comparison.
+Use this fixed calibration rule when you have no relevant human responses to fit the calibration. The result is a predicted response distribution per condition and a predicted difference per planned contrast.
 
-## 1. Download and open the tool
+## See a completed example
 
-1. Open the [project page on GitHub](https://github.com/preiky/calibrated-forecasting). GitHub hosts the instructions and code. Click the green **Code** button, then **Download ZIP**, or use the [direct ZIP download](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Sign in with an account that has access to the private project.
-2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On macOS, double-click it. Open the extracted `calibrated-forecasting-main` folder.
-3. Install [R](https://cran.r-project.org/) and then [RStudio Desktop](https://posit.co/download/rstudio-desktop/). Both are available free of charge. If they are already installed, use your existing installation.
-4. Double-click **Calibrated forecasting.Rproj** in the extracted folder. In RStudio, click **Console**, paste the line below, and press Enter. The first launch installs the Shiny package from CRAN if needed. The tool then opens in your browser and runs on your computer.
+The Swedish Norstat study asked respondents to evaluate a hiring manager who selected candidates for an interview. In this teaching example, one manager invites candidates with a university degree and the other invites candidates without one. The question and scale anchors are translated from Swedish. The cards simplify the original materials. The probabilities and counts are synthetic.
+
+| Field | Example input |
+| --- | --- |
+| Target population | Swedish adults recruited through Norstat |
+| Materials | A hiring manager evaluated male candidates. The vignette image shows simplified candidate profiles and the manager's interview decisions. |
+| Rating question | How moral do you think the hiring manager seems as a person? |
+| Numeric ratings | All integer values from 0 to 100 |
+| Scale anchors | 0 = Not at all moral; 100 = Extremely moral |
+| Planned comparison | `university_degree` minus `no_university_degree` |
+
+<details>
+<summary>See both vignette images and the forecast output</summary>
+
+**University degree condition**
+
+![Illustrative candidate cards. The candidate with a university degree is invited.](assets/university-degree.png)
+
+**No university degree condition**
+
+![Illustrative candidate cards. The candidate without a university degree is invited.](assets/no-university-degree.png)
+
+The synthetic generative-participant SD is **0.495** times the generative-population SD, so the method starts from `G.P`. All **8** sources agree on the direction of the contrast. The forecast changes from **+11.09** to **+12.20** points for university degree minus no university degree.
+
+</details>
+
+For a browser walkthrough, open [the demonstration file](Calibrated_forecasting_demo.html), click its download icon and open the saved HTML file. It includes both calibration methods, the vignette images and the full set of model instructions. It opens without starting R or a server.
+
+## 1. Download and open the R project
+
+1. Open the [project page on GitHub](https://github.com/preiky/calibrated-forecasting). Click **Code → Download ZIP** or use the [direct ZIP link](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Sign in with an account that has access to the private repository.
+2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On macOS, double-click it.
+3. Install [R](https://cran.r-project.org/) and then [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed. Open **Calibrated forecasting.Rproj** in the extracted folder. Paste the R commands below into the **Console** and press Enter.
+
+**Try the complete example first.** These commands create all input files, the fourteen model prompts with their two images, and the calibrated forecast. Open the folders under `work/norstat_example` in the RStudio **Files** pane. Use a new folder if you run the example again.
 
 ```r
-source("start.R")
+source("src/R/example.R")
+source("src/R/forecast.R")
+make_example("work/norstat_example")
+run_forecast("without", "work/norstat_example/target", "work/norstat_example/forecast")
 ```
 
-If R reports that it cannot open `start.R`, reopen **Calibrated forecasting.Rproj** from the extracted folder and try again.
+## 2. Prepare all model requests for your study
 
-## 2. Try the synthetic example
+Create a prompt packet for each condition. Replace the values in this example with the population, material, question and response scale from your study. `1:5` means the five integer ratings from 1 to 5. For unequal steps, list the exact allowed values with `c(...)`.
 
-Choose **Without human data** and **Synthetic example**, then click **Run forecast**. The example predicts clarity ratings from 1 to 5 for brief and detailed instructions. It uses made-up numbers, so you can run it before setting up the models.
+```r
+source("src/R/prompts.R")
+make_forecast_prompts(
+  "work/my_study/prompts/treatment",
+  population = "<Who will answer your study?>",
+  materials = "<Text shown to participants in this condition>",
+  question = "<Exact rating question>",
+  ratings = 1:5,
+  anchors = "1 = <lowest label>; 5 = <highest label>",
+  image = "work/my_study/vignettes/treatment.png"
+)
+```
 
-In `adjustments.csv`, all eight sources agree that detailed instructions will receive higher ratings. The fixed rule adjusts the selected forecast's predicted difference from **0.90** to **0.99** rating points.
+For a text-only vignette, remove the `image` argument and the preceding comma. For an image vignette, use the PNG or JPEG for that condition. Open each numbered text file in the generated folder and attach the included vignette image to **each** of the seven requests. Use the other condition's image only in its own packet. Keep the study material and rating values consistent across interfaces.
 
-## 3. Collect model forecasts for your study
+Use your proprietary decision interface for probabilities and your generative interface for written outputs. The manuscript requested `gpt-6-luna` in both roles. For a decision request, use one choice per rating and save the full probability array. With the OpenAI Decisions API, send the image as an image input along with the text. [Decisions guide](https://developers.openai.com/api/docs/guides/decisions) · [Decisions reference](https://developers.openai.com/api/reference/resources/decisions/methods/create)
 
-In **Prepare inputs**, enter your condition IDs and numeric ratings. Fill in the target population, materials for one condition, exact rating question, and each rating's label. Copy the prepared instruction to the model interface and repeat for each condition. Use the materials participants would see.
-
-Use a proprietary generative interface for written answers and a decision interface for probabilities. The manuscript requested `gpt-6-luna` through both interfaces. In the Decisions API, submit a `choice` question with one option per rating and save the `probabilities` array. Record the models and interfaces you actually use. [Decisions guide](https://developers.openai.com/api/docs/guides/decisions)
-
-| Instruction | Decision interface | Generative interface |
+| Run every row for each condition | Decision interface | Generative interface |
 | --- | --- | --- |
-| Answer as a participant | `D.A`. Save the per-option probabilities for the participant's answer. | `G.A`. Request one rating in each of several independent sessions. Divide the count for each rating by the number of usable responses. |
-| Predict a random person's response | `D.R`. Save the per-option probabilities for one uniformly selected eligible person. | `G.R`. Ask for one percentage for each possible rating from that person. |
-| Predict a population | `D.P`. Save the per-option probabilities under the population framing. | `G.P`. Ask what percentage of eligible people would select each rating. |
-| Predict mean and SD | — | In a separate session, ask for the population mean and SD in original rating units. The tool reconstructs two distributions from these numbers. |
+| Answer as a participant | `D.A`: save the probabilities across all ratings. | `G.A`: collect one rating per independent session, then turn the ratings into proportions. |
+| Predict a random person's response | `D.R`: save the probabilities for the response of one uniformly selected participant. | `G.R`: request a percentage for each possible rating from that person. |
+| Predict a population | `D.P`: save the probabilities across ratings under the population instruction. | `G.P`: request the percentage of the population choosing each rating. |
+| Predict mean and standard deviation (SD) | | `mean_SD`: request the mean and SD on the original scale in a separate session. |
 
-A selected answer or confidence value gives you only part of the decision forecast. Use the full probability vector. Convert percentages into proportions, such as 20% to 0.20. If rounding puts the total slightly above or below 100%, divide each value by the sum of the reported percentages. Record missing or malformed responses. Each condition needs six complete probability vectors and a mean and SD forecast.
+Every condition needs **all six direct forecasts and the separate mean and SD request**. R reconstructs the bounded-normal and maximum-entropy forecasts from that last request, giving eight sources. Use fresh sessions, convert percentages to proportions and normalize each full vector to sum to one. For decision forecasts, save one probability per rating from the model response. For the participant generative forecast, use the proportion of usable repeated ratings at each level.
 
-The tool prepares the prompts and calibrates the outputs you supply. Submit the model requests separately through the chosen interfaces.
+## 3. Enter the forecast values in the R templates
 
-## 4. Fill in the templates
+```r
+source("src/R/templates.R")
+conditions <- c("control", "treatment")
+ratings <- 1:5
+make_study_templates("work/my_study/target", conditions, ratings)
+```
 
-In **Prepare inputs**, choose a template and click **Download template**. Open it in Excel, LibreOffice Calc, or another spreadsheet program. Save the completed file in **comma-separated CSV** format and keep its original filename and headings. Use a decimal point for numbers such as `0.20`. The templates and results are created on your computer.
+Open the four files in Excel or another spreadsheet editor and save each as comma-separated CSV with the same name and headings.
 
 | File | What to enter |
 | --- | --- |
-| `conditions.csv` | One row per condition. Use the suggested equal weights unless your analysis assigns different relative weights. |
-| `contrasts.csv` | One row per condition in each planned comparison. For treatment minus control, give treatment coefficient `1` and control coefficient `-1`. Use the same comparison name and positive weight on both rows. The template pre-fills a comparison when you enter two conditions. For a design without contrasts, keep only the headings. |
-| `direct.csv` | Fill the probability column. The probabilities must sum to 1 across the ratings for each condition and source. Enter 0 when the forecast assigns zero probability to a rating. |
-| `moments.csv` | Fill in the mean and SD. Give a single estimate weight 1. With several estimates, add a row per estimate and specify their relative weights. The tool reconstructs each estimate before averaging. |
+| `conditions.csv` | One row for each condition with a positive weight. The example uses equal weights. |
+| `contrasts.csv` | One row per condition and contrast. For degree minus no degree, the degree condition has coefficient +1 and the no-degree condition has coefficient −1. Enter the same positive weight on both rows. Keep just the headings for a study without contrasts. |
+| `direct.csv` | Fill the probability column for each condition, source and rating. Use a decimal point and enter zero for ratings with no probability. |
+| `moments.csv` | Enter the separately forecast mean and SD in the original rating units. Use weight 1 for one prediction. R reconstructs each row before averaging repeated predictions by weight. |
 
-The two reconstructions are a bounded normal and a maximum-entropy distribution. The bounded normal truncates the curve to the response scale and bins it at the rating midpoints. Maximum entropy matches the predicted mean and spread when feasible. If the variance is infeasible at the stated mean, the tool moves it to the nearest feasible value.
+Two example rows show the shape of the input files. The actual example's `direct.csv` includes every rating for every direct source.
 
-## 5. Run and save your forecast
+| File | condition | Source or moment fields | Value |
+| --- | --- | --- | --- |
+| `direct.csv` | university_degree | source = G.P, rating = 50 | probability = 0.0181 |
+| `moments.csv` | university_degree | mean = 63, sd = 18 | weight = 1 |
 
-Go to **Run forecast** and select **Without human data** and **My study**. In the target file selector, choose all four completed forecast files together. Hold Ctrl on Windows or Command on macOS to select more than one file. Click **Run forecast**.
-
-The fixed rule starts with `G.P` when the average `G.A` SD divided by the average `G.P` SD is below 0.60 and with `D.A` otherwise. It requests a 10% larger contrast when at least seven of the eight forecasts agree on its sign and a 5% smaller contrast otherwise. Linked contrasts are reconciled using one set of condition means. The starting and maximum-entropy forecasts are shifted to those means and combined with weights of 75% and 25%.
-
-In **Results**, select a file to download.
-
-- `probabilities.csv` gives the full forecast. A value of 0.24 at rating 4 means that the forecast puts 24% of responses at that rating.
-- `conditions.csv` gives the predicted means and SDs. `contrasts.csv` gives the predicted differences in rating points.
-- `selection.csv` and `adjustments.csv` show the selected starting forecast and the requested and achieved changes.
-
-Download the results before closing the browser. Save the forecast and keep a copy of its inputs before examining your new outcomes. When the target ratings are available, fill in an **Observed rating counts** template for the target conditions. In **Results**, select that file and click **Evaluate forecast**. If you closed the tool, reopen it and run the same method on your saved inputs to restore the forecast before evaluating. The distribution error measures how far probability needs to move to match the observed ratings. The contrast error measures the absolute difference between the forecast and observed contrasts. The evaluation reports both as percentages of the rating-scale span and includes direct forecasts and simple reference predictions.
-
-<details>
-<summary>Run the same analysis directly in R</summary>
-
-In the RStudio Console, use the commands below. Replace the example paths with the paths to your inputs and a new folder for results.
+## 4. Run the calibrated forecast in R
 
 ```r
 source("src/R/forecast.R")
 run_forecast("without", "work/my_study/target", "work/my_study/forecast")
 ```
 
-</details>
+R compares the average `G.A` SD with the average `G.P` SD. A ratio below 0.60 selects `G.P`; otherwise it selects `D.A`. The rule requests a 10% increase when at least seven of eight forecast contrasts agree with the selected sign, and a 5% reduction otherwise. R reconciles shared conditions, shifts the selected and maximum-entropy distributions to the resulting means, then combines them with weights of 75% and 25%. Open `selection.csv` and `adjustments.csv` to inspect the intermediate results. In the output folder, `probabilities.csv` gives the full predicted distribution, `conditions.csv` gives predicted means and SDs, and `contrasts.csv` gives predicted differences on the original scale.
+
+Save the forecast before opening the target outcomes. When you have those outcomes, create a counts template with the target condition IDs and fill in the observed counts. Run:
+
+```r
+make_counts_template("work/my_study/target_counts.csv", conditions, ratings)
+# Fill in target_counts.csv before running the next line.
+run_forecast("evaluate", "work/my_study/target", "work/my_study/scores",
+             "work/my_study/forecast/probabilities.csv", "work/my_study/target_counts.csv")
+```
+
+The evaluation reports distribution error and contrast error separately, both as percentages of the scale span. Compare the calibrated forecast with the six direct forecasts and the simple references in `summary.csv`.
 
 [All four guides](../README.md)
