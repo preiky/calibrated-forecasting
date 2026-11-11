@@ -5,6 +5,7 @@
 *.rds
 *.RData
 .Rhistory
+.Rproj.user/
 .env
 .env.*
 __pycache__/

@@ -1,14 +1,29 @@
 # Calibrated forecasting
 
-Four practical guides to predicting how people distribute their responses over an ordered rating scale. Each guide works through the same police study and shows how to substitute your own study materials and forecasts.
+Use the local tool to forecast how people will respond on an ordered rating scale. Prepare model instructions and spreadsheet templates, combine your model forecasts, and download the predicted distributions and contrasts.
 
-| Model family | With human data | Without human data |
+| Model family | With historical human data | Without human data |
 | --- | --- | --- |
-| Open models | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data-1.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
-| Proprietary models | [With human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) |
+| Open | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data-1.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
+| Proprietary | [With human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) |
 
-Use the with-data guide when you have observed responses and corresponding forecasts from relevant historical groups. Use the fixed rule when that history is unavailable. Both return a probability distribution per condition and derive experimental contrasts from its means.
+Choose **with human data** if you have observed ratings and corresponding forecasts from relevant historical groups. Otherwise choose **without human data**.
 
-Run the commands from the repository root. Python 3.10 or newer downloads the original study data using its standard library. R 4.2 or newer prepares the observations, reconstructs rating distributions, applies calibration, and evaluates the forecasts using base R. The R scripts are tutorial implementations of the manuscript's procedures. The model interfaces run separately, and both model families use the same local CSV inputs.
+## Get started
 
-[Police-study materials](https://doi.org/10.1007/s11292-026-09759-z) · [Authors' public data](https://osf.io/wrbg5/)
+1. Open the [project page on GitHub](https://github.com/preiky/calibrated-forecasting). GitHub hosts the instructions and code. Click the green **Code** button, then **Download ZIP**, or use the [direct ZIP download](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Sign in with an account that has access to the private project.
+2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On macOS, double-click it. Open the extracted `calibrated-forecasting-main` folder.
+3. Install [R](https://cran.r-project.org/) and then [RStudio Desktop](https://posit.co/download/rstudio-desktop/). Both are available free of charge. If they are already installed, use your existing installation.
+4. Double-click **Calibrated forecasting.Rproj** in the extracted folder. In RStudio, click **Console**, paste the line below, and press Enter. The first launch installs the Shiny package from CRAN if needed. The tool then opens in your browser and runs on your computer.
+
+```r
+source("start.R")
+```
+
+Choose **Synthetic example** to try either method. To use your own study, prepare model instructions and input files in the tool, then supply the model outputs from the interfaces in your guide. Calibration and evaluation run locally in R.
+
+If you already use Git, you can download the same code with:
+
+```sh
+git clone https://github.com/preiky/calibrated-forecasting.git
+```

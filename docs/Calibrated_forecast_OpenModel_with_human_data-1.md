@@ -1,115 +1,87 @@
-# Calibrated forecast with human data — Open models
+# Calibrated forecast with human data for open models
 
-Use this workflow when you have observed responses and corresponding model forecasts from relevant historical conditions. It returns a probability for every allowed rating in each condition, plus condition means, SDs and planned contrasts.
+Use this workflow when you have human ratings and matching model forecasts from other, relevant groups of conditions. The method uses that history to adjust predictions for your new conditions. The result gives a probability for each rating, a predicted mean and standard deviation (SD) for each condition, and a predicted difference for each planned comparison.
 
-## 1. Set up the study
+## 1. Download and open the tool
 
-Install [R](https://cran.r-project.org/) and [Python](https://www.python.org/downloads/). The tutorial uses base R for preparation, calibration, and evaluation, and Python's standard library for the public data download. From the repository root, check your installation:
+1. Open the [project page on GitHub](https://github.com/preiky/calibrated-forecasting). GitHub hosts the instructions and code. Click the green **Code** button, then **Download ZIP**, or use the [direct ZIP download](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Sign in with an account that has access to the private project.
+2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On macOS, double-click it. Open the extracted `calibrated-forecasting-main` folder.
+3. Install [R](https://cran.r-project.org/) and then [RStudio Desktop](https://posit.co/download/rstudio-desktop/). Both are available free of charge. If they are already installed, use your existing installation.
+4. Double-click **Calibrated forecasting.Rproj** in the extracted folder. In RStudio, click **Console**, paste the line below, and press Enter. The first launch installs the Shiny package from CRAN if needed. The tool then opens in your browser and runs on your computer.
 
-```sh
-Rscript --version
-python --version
+```r
+source("start.R")
 ```
 
-**Police example.** Goldrosen and Jones asked U.S. adults how strongly they agreed that someone should shoot a fleeing suspect. Use the personal-judgment question in Appendix 1 and the full vignette for each condition. Start with the officer facing an imminent threat or no imminent threat, then include the parallel two conditions with a nearby resident. Use all seven ordered responses, from 1 (strongly disagree) to 7 (strongly agree). [Article and Appendix 1](https://link.springer.com/article/10.1007/s11292-026-09759-z#App1)
+If R reports that it cannot open `start.R`, reopen **Calibrated forecasting.Rproj** from the extracted folder and try again.
 
-**Your study.** Record `<TARGET_POPULATION>`, `<VIGNETTE_PER_CONDITION>`, `<EXACT_QUESTION>`, `<ORDERED_OPTIONS>` and the contrasts you plan to report. A contrast of `+1` on `<CONDITION_B>` and `-1` on `<CONDITION_A>` predicts B minus A. Conditions in the same contrast need the same numeric rating scale.
+## 2. Try the synthetic example
 
-## 2. Obtain the forecasts
+Choose **With historical human data** and **Synthetic example**, then click **Run forecast**. The example predicts clarity ratings from 1 to 5 for brief and detailed instructions. It uses made-up numbers, so you can run it before setting up the models.
 
-Use **Clef-Flash** for decision probabilities and **Qwen3.5-9B** for generated ratings, percentages, and moments. With Clef, supply the seven options to the decision head and convert its logits to a softmax over those options. With Qwen, use its native chat template and a structured response for each task. The benchmark used thinking disabled for Qwen. Consult the model instructions for running the models in your environment. [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) · [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B)
+In `weights.csv`, the participant decision forecast (`D.A`) gets about **31.6%** of the weight based on two synthetic historical groups. The final predicted mean is **2.78** for brief instructions and **3.65** for detailed instructions.
 
-**Police example.** Supply the eligibility criteria, condition's vignette, exact question, and all rating labels to each interface. For example, under *predict a population*, ask what percentage of eligible respondents would select each option when judging whether the officer should shoot in the no-threat condition. Use separate requests for each instruction and for the mean and SD.
+## 3. Collect model forecasts for your study
 
-| Instruction | Decision output | Generative output |
+In **Prepare inputs**, enter your condition IDs and numeric ratings. Fill in the target population, materials for one condition, exact rating question, and each rating's label. Copy the prepared instruction to the model interface and repeat for each condition. Use the materials participants would see.
+
+Use **Qwen3.5-9B** for generative answers and **Clef-Flash** for decision probabilities, or record the open models you substitute. Run Qwen locally or through a provider that serves it. In Clef-Flash, submit a choice with one option for each rating and save its per-option probabilities. [Qwen setup](https://huggingface.co/Qwen/Qwen3.5-9B) · [Clef-Flash decision interface](https://developers.cloudflare.com/workers-ai/models/clef-flash/)
+
+| Instruction | Decision interface | Generative interface |
 | --- | --- | --- |
-| Answer as a participant | `D.A`: probability for each rating option | `G.A`: one rating per independent session, pooled as proportions |
-| Predict a random person's response | `D.R`: probability for each option for one uniformly sampled eligible person | `G.R`: written probabilities for that person's possible responses |
-| Predict a population | `D.P`: probability for each option under the population framing | `G.P`: written percentages for eligible respondents as a population |
-| Predict mean and SD | — | One mean and one SD on the original rating scale, in a separate session |
+| Answer as a participant | `D.A`. Save the per-option probabilities for the participant's answer. | `G.A`. Request one rating in each of several independent sessions. Divide the count for each rating by the number of usable responses. |
+| Predict a random person's response | `D.R`. Save the per-option probabilities for one uniformly selected eligible person. | `G.R`. Ask for one percentage for each possible rating from that person. |
+| Predict a population | `D.P`. Save the per-option probabilities under the population framing. | `G.P`. Ask what percentage of eligible people would select each rating. |
+| Predict mean and SD | — | In a separate session, ask for the population mean and SD in original rating units. The tool reconstructs two distributions from these numbers. |
 
-**Your study.** Use the same requests with `<TARGET_POPULATION>`, `<VIGNETTE_PER_CONDITION>`, `<EXACT_QUESTION>` and `<ORDERED_OPTIONS>`. For participant ratings, count responses in each category and divide by the number of usable responses. Convert written percentages to probabilities and normalize usable vectors to sum to one. Keep missing or malformed outputs separate. When using repetitions or different presentation orders, specify their weights and average the usable probability vectors in canonical rating order. Retain the same weights and comparable usable forecast blocks across sources. The manuscript pooled the two response-option display orders for this example.
+A selected answer or confidence value gives you only part of the decision forecast. Use the full probability vector. Convert percentages into proportions, such as 20% to 0.20. If rounding puts the total slightly above or below 100%, divide each value by the sum of the reported percentages. Record missing or malformed responses. Each condition needs six complete probability vectors and a mean and SD forecast.
 
-## 3. Prepare the local CSV files
+The tool prepares the prompts and calibrates the outputs you supply. Submit the model requests separately through the chosen interfaces.
 
-**Police example.** Create a directory named `work/police-open` and add these files. The design files show how the five comparisons share conditions. The interaction is the officer's threat effect minus the resident's threat effect.
+## 4. Fill in the templates
 
-`conditions.csv`
+In **Prepare inputs**, choose a template and click **Download template**. Open it in Excel, LibreOffice Calc, or another spreadsheet program. Save the completed file in **comma-separated CSV** format and keep its original filename and headings. Use a decimal point for numbers such as `0.20`. The templates and results are created on your computer.
 
-```csv
-condition,weight
-officer_no_threat,0.25
-officer_threat,0.25
-resident_no_threat,0.25
-resident_threat,0.25
+| File | What to enter |
+| --- | --- |
+| `conditions.csv` | One row per condition. Use the suggested equal weights unless your analysis assigns different relative weights. |
+| `contrasts.csv` | One row per condition in each planned comparison. For treatment minus control, give treatment coefficient `1` and control coefficient `-1`. Use the same comparison name and positive weight on both rows. The template pre-fills a comparison when you enter two conditions. For a design without contrasts, keep only the headings. |
+| `direct.csv` | Fill the probability column. The probabilities must sum to 1 across the ratings for each condition and source. Enter 0 when the forecast assigns zero probability to a rating. |
+| `moments.csv` | Fill in the mean and SD. Give a single estimate weight 1. With several estimates, add a row per estimate and specify their relative weights. The tool reconstructs each estimate before averaging. |
+
+The two reconstructions are a bounded normal and a maximum-entropy distribution. The bounded normal truncates the curve to the response scale and bins it at the rating midpoints. Maximum entropy matches the predicted mean and spread when feasible. If the variance is infeasible at the stated mean, the tool moves it to the nearest feasible value.
+
+### Prepare the historical files
+
+A group consists of conditions linked by planned contrasts. For example, the brief and detailed versions of an earlier task are one group if you compare them. Use other relevant groups with both observed ratings and model forecasts. Keep every condition in the target group out of historical fitting.
+
+Fill in a separate set of the four forecast files for the historical groups. Give their conditions different IDs from those in your target study. Use the same model interfaces and instructions. Download an **Observed rating counts** template using the historical IDs. Enter the number of responses per rating and condition and name it `history_counts.csv`. If you have no relevant history, use the [guide without human data](Calibrated_forecast_OpenModel_without_human_data.md).
+
+## 5. Run and save your forecast
+
+Go to **Run forecast** and select **With historical human data** and **My study**. In the target file selector, choose all four completed forecast files together. Hold Ctrl on Windows or Command on macOS to select more than one file. In the historical selector, choose the four historical forecast files together, then upload the historical rating counts separately. Click **Run forecast**.
+
+The tool gives more weight to sources with smaller distribution and contrast errors on the historical groups. It also estimates bias in the means, the observed-to-forecast SD ratio, and the contrast gain. It applies half of each correction, then redistributes probability within the rating scale.
+
+In **Results**, select a file to download.
+
+- `probabilities.csv` gives the full forecast. A value of 0.24 at rating 4 means that the forecast puts 24% of responses at that rating.
+- `conditions.csv` gives the predicted means and SDs. `contrasts.csv` gives the predicted differences in rating points.
+- `weights.csv` and `corrections.csv` show what the historical data contributed.
+
+Download the results before closing the browser. Save the forecast and keep a copy of its inputs before examining your new outcomes. When the target ratings are available, fill in an **Observed rating counts** template for the target conditions. In **Results**, select that file and click **Evaluate forecast**. If you closed the tool, reopen it and run the same method on your saved inputs to restore the forecast before evaluating. The distribution error measures how far probability needs to move to match the observed ratings. The contrast error measures the absolute difference between the forecast and observed contrasts. The evaluation reports both as percentages of the rating-scale span and includes direct forecasts and simple reference predictions.
+
+<details>
+<summary>Run the same analysis directly in R</summary>
+
+In the RStudio Console, use the commands below. Replace the example paths with the paths to your inputs and a new folder for results.
+
+```r
+source("src/R/forecast.R")
+run_forecast("with", "work/my_study/target", "work/my_study/forecast",
+             "work/my_study/history", "work/my_study/history_counts.csv")
 ```
 
-`contrasts.csv`
+</details>
 
-```csv
-contrast,condition,coefficient,weight
-officer_threat_effect,officer_no_threat,-1,0.2
-officer_threat_effect,officer_threat,1,0.2
-resident_threat_effect,resident_no_threat,-1,0.2
-resident_threat_effect,resident_threat,1,0.2
-actor_no_threat,officer_no_threat,1,0.2
-actor_no_threat,resident_no_threat,-1,0.2
-actor_threat,officer_threat,1,0.2
-actor_threat,resident_threat,-1,0.2
-interaction,officer_no_threat,-1,0.2
-interaction,officer_threat,1,0.2
-interaction,resident_no_threat,1,0.2
-interaction,resident_threat,-1,0.2
-```
-
-In `direct.csv`, use header `condition,source,rating,probability`. A row has the form `officer_no_threat,D.A,1,<PROBABILITY>`. Include a row for every rating of every direct source in every condition, including zeros. In `moments.csv`, use header `condition,mean,sd,weight`. A row has the form `officer_no_threat,<MEAN>,<SD>,1`. The code reconstructs each moment forecast before averaging repeated reconstructions by weight.
-
-The bounded normal takes the predicted mean and SD as curve parameters, truncates the curve at the scale endpoints and bins it at the rating midpoints. The maximum-entropy reconstruction matches the two moments when feasible. For an infeasible SD, the guide's implementation projects the variance to the feasible range at the stated mean, which is determined by the adjacent ratings and the scale endpoints. If you already have averaged reconstructions from your forecasting workflow, supply `reconstructed.csv` in place of `moments.csv`. Use the direct CSV header and source labels `normal` and `maximum_entropy`.
-
-**Your study.** Replace the condition IDs, ratings, weights, and contrast rows with your design. Use the same six direct source labels. Equal weights are a starting choice when your analysis assigns equal importance to each condition or contrast. List a contrast's weight identically on every row that defines it. For a study without planned contrasts, supply a header-only `contrasts.csv`. The input forecasts for the four police-study conditions need to be generated or supplied locally. The rounded output below comes from the saved benchmark forecasts, so independent model runs can give different numbers.
-
-## 4. Calibrate in R
-
-### Fit on relevant historical groups
-
-A historical group consists of conditions joined by the planned contrasts, with both forecast probabilities and observed rating counts. Count groups rather than conditions or respondents. For each source, compute the mean of two errors on the historical groups, Wasserstein-1 distance between distributions and absolute error in the predicted contrast. Both are expressed as percentages of scale span and use the prespecified weights. If there are no historical contrasts, use distribution error alone.
-
-With *g* historical groups and loss *L*, a source's weight is proportional to `exp(-(g / (g + 10)) * L / 0.5)`. Normalize the eight weights to sum to one. Apply the same weights to the historical forecasts and to the forecasts for the new conditions. Estimate the mean bias, the observed-to-predicted SD ratio, and the contrast gain from the historical mixtures. The script applies half of each correction. It moves probability along the scale, clips at the endpoints, and divides mass between adjacent ratings when it falls between them. The final mean and SD are calculated from the redistributed probabilities.
-
-**Police example.** The five planned contrasts connect all four police-study conditions. When forecasting them as a group, the study has zero separate historical groups. The command below uses the benchmark's fallback of eight weights of **12.5%**, with no fitted corrections. The saved police forecast gave a threat-minus-no-threat effect of **0.97 points** for the officer. The fixed rule in the [guide without humandata](Calibrated_forecast_OpenModel_without_human_data.md) is a separate option when relevant history is unavailable.
-
-```sh
-Rscript src/R/forecast.R with work/police-open work/open-with
-```
-
-**What changes when history exists.** In the benchmark's responsibility study, one held-out group had 13 other groups available for historical fitting. The Clef-Flash population forecast received **75.9%** of the weight. The estimated mean bias was **+0.091** on the 0–1 scale, so the common shift was **+0.046** before the contrast correction and endpoint clipping. These are summaries of the fitted rule for that example.
-
-**Your study.** Put the forecasts for your new conditions in a separate directory from those for the historical groups. Use distinct IDs for every condition and keep all outcomes in each target group outside historical fitting. Set contrast weights on the original study scale before holding out groups. Store historical observations in a CSV with header `condition,rating,count`, one row per condition and numeric rating. Include all historical conditions and their planned contrasts in `<HISTORY_DIR>`. Apply the fitted procedure to the new conditions:
-
-```sh
-Rscript src/R/forecast.R with "<TARGET_DIR>" "<FORECAST_DIR>" "<HISTORY_DIR>" "<HISTORY_COUNTS_CSV>"
-```
-
-Inspect `weights.csv` for the eight weights and `corrections.csv` for the group count and fitted parameters. In a new study, fix the procedure and save these results before opening its outcomes.
-
-The output directory must be new. Inspect `probabilities.csv`, `conditions.csv` and `contrasts.csv` for the calibrated distribution, condition summaries and predicted effects.
-
-## 5. Evaluate against observed responses
-
-**Police example.** After saving the forecast, use Python to download the authors' public response file and R to produce rating counts. The R script selects approved responses, applies the source study's invariant legal-answer exclusion, maps each response to its assigned condition and codes the rating from 1 to 7. The reference release yields 1,183 retained responses. You can also obtain `Merged_ForPublic.csv` directly from the authors' repository and start at the second command. [Original data on OSF](https://osf.io/wrbg5/)
-
-```sh
-python src/python/fetch_police.py work/police-source
-Rscript src/R/prepare_police.R work/police-source/Merged_ForPublic.csv work/police-source/counts.csv
-Rscript src/R/forecast.R evaluate work/police-open work/open-with-scores work/open-with/probabilities.csv work/police-source/counts.csv
-```
-
-**Your study.** Export the target observations with header `condition,rating,count`, using the same condition IDs and scale as your forecasts. Keep the file local.
-
-```sh
-Rscript src/R/forecast.R evaluate "<TARGET_DIR>" "<SCORES_DIR>" "<FORECAST_DIR>/probabilities.csv" "<TARGET_COUNTS_CSV>"
-```
-
-Read `distribution_scores.csv` and `contrast_scores.csv` separately. Wasserstein-1 measures how far probability mass must move along the ordered scale. Absolute contrast error compares the forecast and observed mean difference. Both are reported as percentages of scale span, while the means and contrasts are in original rating units. `summary.csv` also gives the direct forecasts, uniform probabilities and a zero-contrast reference.
-
-[All guides](../README.md)
+[All four guides](../README.md)

@@ -1,4 +1,4 @@
-# Run this script from the repository root with Rscript.
+# Source this script in R, or run it with Rscript, from the repository folder.
 source("src/R/calibration.R")
 
 write_output <- function(table, directory, name) {
@@ -68,65 +68,73 @@ read_prediction <- function(path, d) {
   }), d$ids)
 }
 
-args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 3L) {
-  stop(paste("Use one of the following commands:",
-             "without TARGET_DIR OUTPUT_DIR",
-             "with TARGET_DIR OUTPUT_DIR [HISTORY_DIR HISTORY_COUNTS_CSV]",
-             "evaluate TARGET_DIR OUTPUT_DIR FORECAST_CSV TARGET_COUNTS_CSV",
-             sep = "\n"))
-}
-mode <- args[1]
-d <- load_design(args[2])
-out <- args[3]
-
-if (mode == "without" && length(args) == 3L) {
-  result <- without_history(d)
-  open_output(out)
-  values <- save_forecast(d, result$probabilities, out)
-  write_output(data.frame(start = result$start, sd_ratio = result$ratio), out, "selection")
-  spans <- vapply(seq_len(nrow(d$C)), function(i) {
-    diff(range(d$ratings[[d$ids[which(d$C[i, ] != 0)[1]]]]))
-  }, 0.0)
-  write_output(data.frame(contrast = as.character(rownames(d$C)), votes = result$agrees,
-                          baseline = drop(d$C %*% result$anchor) * spans,
-                          requested = result$requested * spans, achieved = values$effects),
-               out, "adjustments")
-} else if (mode == "with" && length(args) %in% c(3L, 5L)) {
-  if (length(args) == 5L) {
-    h <- load_design(args[4])
-    if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap")
-    fitted <- fit_history(h, read_observed(args[5], h))
-  } else {
-    fitted <- fit_history()
+run_forecast <- function(...) {
+  args <- as.character(c(...))
+  if (length(args) < 3L) {
+    stop(paste("Use one of the following commands:",
+               "without TARGET_DIR OUTPUT_DIR",
+               "with TARGET_DIR OUTPUT_DIR [HISTORY_DIR HISTORY_COUNTS_CSV]",
+               "evaluate TARGET_DIR OUTPUT_DIR FORECAST_CSV TARGET_COUNTS_CSV",
+               sep = "\n"))
   }
-  p <- with_history(d, fitted)
-  open_output(out)
-  save_forecast(d, p, out)
-  weights <- data.frame(source = sources, weight = fitted$weights)
-  if (fitted$groups) weights$historical_loss_percent_span <- fitted$loss
-  write_output(weights, out, "weights")
-  write_output(data.frame(historical_groups = fitted$groups, mean_bias = fitted$bias,
-                          sd_ratio = fitted$ratio, contrast_gain = fitted$gain),
-               out, "corrections")
-} else if (mode == "evaluate" && length(args) == 5L) {
-  prediction <- read_prediction(args[4], d)
-  observed <- read_observed(args[5], d)
-  result <- score(d, prediction, observed)
-  baselines <- lapply(seq_along(direct_sources), function(j) lapply(d$bank, function(p) p[j, ]))
-  names(baselines) <- direct_sources
-  baselines$uniform <- lapply(d$x, function(x) rep(1 / length(x), length(x)))
-  baselines <- c(list(calibrated = prediction), baselines)
-  summary <- do.call(rbind, lapply(names(baselines), function(method) {
-    scores <- score(d, baselines[[method]], observed)
-    data.frame(method = method, w1_percent_span = scores$w1, mae_percent_span = scores$mae)
-  }))
-  summary <- rbind(summary, data.frame(method = "zero contrast", w1_percent_span = NA_real_,
-                                       mae_percent_span = result$zero_error))
-  open_output(out)
-  write_output(result$distributions, out, "distribution_scores")
-  write_output(result$effects, out, "contrast_scores")
-  write_output(summary, out, "summary")
-} else {
-  stop("Unknown command or wrong number of arguments")
+  mode <- args[1]
+  d <- load_design(args[2])
+  out <- args[3]
+
+  if (mode == "without" && length(args) == 3L) {
+    result <- without_history(d)
+    open_output(out)
+    values <- save_forecast(d, result$probabilities, out)
+    write_output(data.frame(start = result$start, sd_ratio = result$ratio), out, "selection")
+    spans <- vapply(seq_len(nrow(d$C)), function(i) {
+      diff(range(d$ratings[[d$ids[which(d$C[i, ] != 0)[1]]]]))
+    }, 0.0)
+    write_output(data.frame(contrast = as.character(rownames(d$C)), votes = result$agrees,
+                            baseline = drop(d$C %*% result$anchor) * spans,
+                            requested = result$requested * spans, achieved = values$effects),
+                 out, "adjustments")
+  } else if (mode == "with" && length(args) %in% c(3L, 5L)) {
+    if (length(args) == 5L) {
+      h <- load_design(args[4])
+      if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap")
+      fitted <- fit_history(h, read_observed(args[5], h))
+    } else {
+      fitted <- fit_history()
+    }
+    p <- with_history(d, fitted)
+    open_output(out)
+    save_forecast(d, p, out)
+    weights <- data.frame(source = sources, weight = fitted$weights)
+    if (fitted$groups) weights$historical_loss_percent_span <- fitted$loss
+    write_output(weights, out, "weights")
+    write_output(data.frame(historical_groups = fitted$groups, mean_bias = fitted$bias,
+                            sd_ratio = fitted$ratio, contrast_gain = fitted$gain),
+                 out, "corrections")
+  } else if (mode == "evaluate" && length(args) == 5L) {
+    prediction <- read_prediction(args[4], d)
+    observed <- read_observed(args[5], d)
+    result <- score(d, prediction, observed)
+    baselines <- lapply(seq_along(direct_sources), function(j) lapply(d$bank, function(p) p[j, ]))
+    names(baselines) <- direct_sources
+    baselines$uniform <- lapply(d$x, function(x) rep(1 / length(x), length(x)))
+    baselines <- c(list(calibrated = prediction), baselines)
+    summary <- do.call(rbind, lapply(names(baselines), function(method) {
+      scores <- score(d, baselines[[method]], observed)
+      data.frame(method = method, w1_percent_span = scores$w1, mae_percent_span = scores$mae)
+    }))
+    summary <- rbind(summary, data.frame(method = "zero contrast", w1_percent_span = NA_real_,
+                                         mae_percent_span = result$zero_error))
+    open_output(out)
+    write_output(result$distributions, out, "distribution_scores")
+    write_output(result$effects, out, "contrast_scores")
+    write_output(summary, out, "summary")
+  } else {
+    stop("Unknown command or wrong number of arguments")
+  }
+  message("Results saved in ", out, ".")
+  invisible(out)
+}
+
+if (sys.nframe() == 0L) {
+  do.call(run_forecast, as.list(commandArgs(trailingOnly = TRUE)))
 }
