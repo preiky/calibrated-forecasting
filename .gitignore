@@ -1,0 +1,10 @@
+/work/
+/data/
+*.csv
+*.json
+*.rds
+*.RData
+.Rhistory
+.env
+.env.*
+__pycache__/
