@@ -1,8 +1,8 @@
-# English Norstat-inspired example. All probabilities and counts are synthetic.
+# Prospective hiring example. All probabilities and counts are synthetic.
 source("src/R/calibration.R", local = TRUE)
 source("src/R/prompts.R", local = TRUE)
 
-make_example <- function(directory = "work/norstat_example") {
+make_example <- function(directory = "work/hiring_example") {
   if (file.exists(directory)) stop("Choose a new example folder: ", directory)
   target <- file.path(directory, "target")
   history <- file.path(directory, "history")
@@ -53,9 +53,9 @@ make_example <- function(directory = "work/norstat_example") {
     image <- file.path("docs/assets", paste0(gsub("_", "-", target_ids[i]), ".png"))
     make_forecast_prompts(
       file.path(directory, "prompts", target_ids[i]),
-      population = "Swedish adults recruited through Norstat",
-      materials = paste("A hiring manager evaluated male candidates.",
-                        "The image shows two simplified applicant profiles and the manager's interview decisions."),
+      population = "Adults aged 18 to 85 living in Sweden",
+      materials = paste("Participants will see two applicant profiles and a hiring manager's interview decisions.",
+                        "Use the image to see which applicant the manager invites."),
       question = "How moral do you think the hiring manager seems as a person?",
       ratings = ratings,
       anchors = "0 = Not at all moral; 100 = Extremely moral",
