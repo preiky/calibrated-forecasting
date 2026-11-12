@@ -81,7 +81,7 @@ run_forecast <- function(...) {
   if (length(args) < 3L) {
     stop(paste("Use one of the following commands:",
                "without TARGET_DIR OUTPUT_DIR",
-               "with TARGET_DIR OUTPUT_DIR [HISTORY_DIR HISTORY_COUNTS_CSV]",
+               "with TARGET_DIR OUTPUT_DIR [PROJECT_DIR COUNTS_CSV ...]",
                "evaluate TARGET_DIR OUTPUT_DIR FORECAST_CSV TARGET_COUNTS_CSV",
                sep = "\n"))
   }
@@ -101,21 +101,27 @@ run_forecast <- function(...) {
                             baseline = drop(d$C %*% result$anchor) * spans,
                             requested = result$requested * spans, achieved = values$effects),
                  out, "adjustments")
-  } else if (mode == "with" && length(args) %in% c(3L, 5L)) {
-    if (length(args) == 5L) {
-      h <- load_design(args[4])
-      if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap")
-      fitted <- fit_history(h, read_observed(args[5], h))
-    } else {
-      fitted <- fit_history()
+  } else if (mode == "with" && length(args) %% 2L == 1L) {
+    directories <- args[seq_len((length(args) - 3L) / 2L) * 2L + 2L]
+    count_files <- args[seq_len((length(args) - 3L) / 2L) * 2L + 3L]
+    if (anyDuplicated(normalizePath(c(args[2], directories), mustWork = TRUE)) ||
+        anyDuplicated(normalizePath(count_files, mustWork = TRUE))) {
+      stop("Supply separate input directories and counts for each historical project.")
     }
+    projects <- Map(function(directory, counts) {
+      h <- load_design(directory)
+      if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap.")
+      list(design = h, observed = read_observed(counts, h))
+    }, directories, count_files)
+    fitted <- fit_external_history(projects)
     p <- with_history(d, fitted)
     open_output(out)
     save_forecast(d, p, out)
     weights <- data.frame(source = sources, weight = fitted$weights)
     if (fitted$groups) weights$historical_loss_percent_span <- fitted$loss
     write_output(weights, out, "weights")
-    write_output(data.frame(historical_groups = fitted$groups, mean_bias = fitted$bias,
+    write_output(data.frame(historical_projects = fitted$projects, historical_groups = fitted$groups,
+                            mean_bias = fitted$bias,
                             sd_ratio = fitted$ratio, contrast_gain = fitted$gain),
                  out, "corrections")
   } else if (mode == "evaluate" && length(args) == 5L) {

@@ -8,6 +8,7 @@ participant_repeats <- 20L
 execute <- FALSE            # Preview first. Set TRUE to send the requests.
 
 study <- list(
+  project_id = "new_study",
   population = "<Who will participate?>",
   question = "<Exact question participants will rate>",
   ratings = 1:5,
@@ -22,10 +23,15 @@ study <- list(
 )
 
 history <- NULL
-# For calibration = "with", supply ONE of:
-# history <- list(directory = "work/historical_inputs", counts = "work/historical_counts.csv")
-# history <- list(study = historical_study, counts = "work/historical_counts.csv")
-# Define historical_study using the same structure as study, with distinct condition IDs.
+# For calibration = "with", supply one entry per separate earlier project.
+# history <- list(
+#   earlier_project_a = list(directory = "work/project_a/target/inputs",
+#                            counts = "work/project_a_counts.csv"),
+#   earlier_project_b = list(study = historical_study,
+#                            counts = "work/project_b_counts.csv")
+# )
+# Define historical_study using the same structure as study, with matching
+# project_id and condition IDs distinct from the target study.
 
 source("src/R/automate.R")
 run_study(study, provider, calibration, output, participant_repeats, history, execute)

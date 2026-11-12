@@ -246,9 +246,47 @@ read_observed <- function(path, d) {
 
 wasserstein <- function(x, a, b) sum(diff(x) * abs(head(cumsum(a - b), -1)))
 
+# Pool whole historical projects while retaining relative weights inside each project.
+fit_external_history <- function(projects) {
+  if (!length(projects)) return(fit_history())
+  designs <- lapply(projects, function(project) project$design)
+  names_in_project <- lapply(seq_along(designs), function(i) {
+    paste0(i, ":", designs[[i]]$ids)
+  })
+  ids <- unlist(names_in_project, use.names = FALSE)
+  pool <- function(field) {
+    setNames(unlist(lapply(designs, function(d) unname(d[[field]])),
+                    recursive = FALSE), ids)
+  }
+  observed <- setNames(unlist(lapply(projects, function(p) unname(p$observed)),
+                              recursive = FALSE), ids)
+  groups <- unlist(lapply(seq_along(designs), function(i) {
+    paste0(i, ":", designs[[i]]$groups)
+  }), use.names = FALSE)
+  unit_weights <- function(field) unlist(lapply(designs, function(d) {
+    w <- d[[field]]
+    w / sum(w)
+  }), use.names = FALSE)
+
+  n_contrasts <- vapply(designs, function(d) nrow(d$C), 0L)
+  C <- matrix(0, nrow = sum(n_contrasts), ncol = length(ids),
+              dimnames = list(NULL, ids))
+  offset <- cumsum(c(0, n_contrasts))
+  for (i in seq_along(designs)) {
+    C[offset[i] + seq_len(n_contrasts[i]), names_in_project[[i]]] <- designs[[i]]$C
+  }
+  fitted <- fit_history(list(ids = ids, x = pool("x"), bank = pool("bank"),
+                             groups = groups, C = C,
+                             target_weights = unit_weights("target_weights"),
+                             contrast_weights = unit_weights("contrast_weights")),
+                        observed)
+  fitted$projects <- length(projects)
+  fitted
+}
+
 fit_history <- function(h = NULL, observed = NULL) {
   weights <- setNames(rep(1 / 8, 8), sources)
-  if (is.null(h)) return(list(weights = weights, bias = 0, ratio = 1, gain = 1, groups = 0L))
+  if (is.null(h)) return(list(weights = weights, bias = 0, ratio = 1, gain = 1, groups = 0L, projects = 0L))
   group_count <- length(unique(h$groups))
   means <- source_means(h)
   human_mean <- vapply(h$ids, function(id) sum(observed[[id]] * h$x[[id]]), 0.0)

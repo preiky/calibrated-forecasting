@@ -46,8 +46,15 @@ make_example <- function(directory = "work/hiring_example") {
   target_ids <- c("no_university_degree", "university_degree")
   history_ids <- c("pilot1_no_degree", "pilot1_degree", "pilot2_no_degree", "pilot2_degree")
   write_design(target, target_ids, c(49, 61), "degree_minus_no_degree")
-  write_design(history, history_ids, c(43, 55, 54, 67), c("pilot1_degree", "pilot2_degree"))
-  write_counts("history_counts.csv", history_ids, c(45, 56, 57, 65))
+  for (i in 1:2) {
+    rows <- 2 * (i - 1) + 1:2
+    project <- file.path(history, paste0("earlier_project_", i))
+    inputs <- file.path(project, "inputs")
+    dir.create(inputs, recursive = TRUE)
+    write_design(inputs, history_ids[rows], c(43, 55, 54, 67)[rows], paste0("pilot", i, "_degree"))
+    write_counts(file.path("history", paste0("earlier_project_", i), "counts.csv"),
+                 history_ids[rows], c(45, 56, 57, 65)[rows])
+  }
   write_counts("target_counts.csv", target_ids, c(50, 62))
   for (i in seq_along(target_ids)) {
     image <- file.path("docs/assets", paste0(gsub("_", "-", target_ids[i]), ".png"))

@@ -1,6 +1,6 @@
 # Calibrated forecast with human data for proprietary models
 
-Use this guide to forecast the distribution of ratings in a planned study when you have relevant historical human responses and corresponding model forecasts. Fill in one R file with your study details. The script submits the required model requests, calibrates the responses and saves the forecast and a figure.
+Use this guide to forecast the distribution of ratings in a planned study when you have relevant human responses and corresponding model forecasts from separate earlier projects. Fill in one R file with your study details. The script submits the required model requests, calibrates the responses and saves the forecast and a figure.
 
 ## 1. Set up R and the models
 
@@ -38,24 +38,38 @@ Set `provider <- "openai"` and `calibration <- "with"`. Fill in the target popul
 
 With two conditions, the default contrast is the second minus the first. For other designs, supply `contrasts` in the study list as a data frame with columns `contrast`, `condition`, `coefficient`, and `weight`. Use one row per condition and contrast, for example −1 for control and +1 for treatment, and use the same positive weight on both rows. With more than two conditions and no contrasts supplied, the script reports the distributions only.
 
-### Supply the historical inputs
+### Supply forecasts and responses from earlier projects
 
-Keep the entire target group out of historical fitting. A group consists of conditions joined by your planned contrasts. Use other relevant conditions with observed ratings and forecasts from the same procedures. Use different IDs for target and historical conditions.
+Fit the calibration on relevant **separate projects**. Keep the entire project you plan to forecast out of the historical inputs. Use the same eight forecast sources for the earlier projects and the new project. Earlier projects may use different rating scales. The script normalizes each scale to its own span for fitting.
 
-In the study file, replace `history <- NULL` with one of the following:
+Give the new study a unique `project_id`. In the study file, replace `history <- NULL` with a named list. Use one entry per earlier project, even if it includes several experiments. If you already generated the eight forecasts, point to the saved inputs and the corresponding observed counts:
 
-- If you have forecasts saved from a previous run, set `history <- list(directory = "work/earlier_run/target/inputs", counts = "work/historical_counts.csv")`. This reuses those model forecasts.
-- If you have the historical materials and counts but need to generate their forecasts, define `historical_study` in the same format as `study`, with its own population, scale, materials, images and contrasts. Set `history <- list(study = historical_study, counts = "work/historical_counts.csv")`. The script runs the same seven forecast types for those conditions.
+```r
+history <- list(
+  earlier_project_a = list(
+    directory = "work/project_a/target/inputs",
+    counts = "work/project_a_counts.csv"
+  ),
+  earlier_project_b = list(
+    directory = "work/project_b/target/inputs",
+    counts = "work/project_b_counts.csv"
+  )
+)
+```
 
-The counts CSV has three columns, `condition`, `rating` and `count`, with one row per condition and rating. Use your actual historical condition IDs and ratings in this template command, then fill in the number of observed ratings in each row:
+If you need to generate forecasts for an earlier project, define `historical_study` in the same format as `study`, with the project ID used in the list and its own materials, population, rating scale and contrasts. Replace that entry's `directory` argument with `study = historical_study`. The script then runs the seven forecast types for those conditions. Use distinct condition IDs for the new project and its history.
+
+For each earlier project, prepare a counts file with one row per condition and rating. Use your historical condition IDs and scale in the template command below, then fill in the observed counts.
 
 ```r
 source("src/R/templates.R")
-make_counts_template("work/historical_counts.csv",
-                     c("earlier_control", "earlier_treatment"), 1:5)
+make_counts_template("work/project_a_counts.csv",
+                     c("earlier_a_control", "earlier_a_treatment"), 1:5)
 ```
 
-If you have no relevant historical groups, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
+Each historical project receives equal total weight. The condition and contrast weights within each project keep their original proportions. The manuscript's Figure 2 used nine other projects in each evaluation fold. For a new forecast, use the separate projects relevant to your study.
+
+If you have no relevant earlier projects, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
 
 ## 3. Run the forecast
 
@@ -69,7 +83,7 @@ This validates the study and prints the number of planned requests. Each conditi
 
 When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. The API bills requests to your project. Review the planned count and the current API pricing before running. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, move the JSON file to a different filename to keep it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
 
-The method gives more weight to sources with lower historical errors and estimates partial corrections to means, SDs and contrasts. The output includes `weights.csv` and `corrections.csv`.
+The method gives more weight to sources with lower historical distribution and contrast errors. It fits the weights and corrections on the earlier projects, then applies the fitted weights and half of each estimated correction to the new forecasts. The output includes `weights.csv` and `corrections.csv`, which also reports the numbers of historical projects and contrast-connected groups.
 
 ## 4. Inspect the forecast
 
@@ -113,11 +127,14 @@ source("src/R/example.R")
 source("src/R/forecast.R")
 make_example("work/hiring_example")
 run_forecast("with", "work/hiring_example/target", "work/hiring_example/forecast",
-             "work/hiring_example/history", "work/hiring_example/history_counts.csv")
+             "work/hiring_example/history/earlier_project_1/inputs",
+             "work/hiring_example/history/earlier_project_1/counts.csv",
+             "work/hiring_example/history/earlier_project_2/inputs",
+             "work/hiring_example/history/earlier_project_2/counts.csv")
 ```
 
 ![Synthetic forecast distributions for the two hiring conditions, with means, SDs, and the raw and standardized contrast.](assets/forecast-with.png)
 
-*The forecast assigns the university-degree condition a mean +9.97 points higher than the no-degree condition. The marginal standardizer is 17.73 points, giving a standardized effect of +0.56. The dashed line marks each condition's predicted mean. The numbers are illustrative.*
+*The forecast assigns the university-degree condition a mean +9.97 points higher than the no-degree condition. The marginal standardizer is 17.73 points, giving a standardized effect of +0.56. The dashed line marks each condition's predicted mean. The historical inputs come from two separate synthetic projects. The numbers are illustrative.*
 
 [All four guides](../README.md)

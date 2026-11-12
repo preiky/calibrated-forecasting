@@ -169,32 +169,62 @@ run_study <- function(study, provider = c("ollama", "openai"),
       any(!nzchar(trimws(models)))) stop("Use one name for each model.")
   target <- study_spec(study, provider)
   historical <- NULL
-  history_files <- character()
   if (calibration == "without" && !is.null(history)) {
     stop("Use history only with the with-data procedure.")
   }
   if (calibration == "with") {
-    if (!is.list(history) || !is.character(history$counts) || length(history$counts) != 1L ||
-        !file.exists(history$counts) || dir.exists(history$counts) ||
-        (is.null(history$study) == is.null(history$directory))) {
-      stop("Supply historical counts and exactly one of history$study and history$directory.")
+    valid_ids <- function(ids) {
+      is.character(ids) && length(ids) > 0L && !anyNA(ids) && !anyDuplicated(ids) &&
+        all(grepl("^[A-Za-z0-9][A-Za-z0-9_-]*$", ids))
     }
-    if (!is.null(history$study)) {
-      historical <- study_spec(history$study, provider)
-      ids <- historical$ids
-      scales <- setNames(rep(list(history$study$ratings), length(ids)), ids)
-      h_design <- list(ids = ids, ratings = scales, x = scales)
-    } else {
-      h_design <- load_design(history$directory)
-      reconstruction <- if (file.exists(file.path(history$directory, "moments.csv"))) {
-        "moments.csv"
-      } else "reconstructed.csv"
-      history_files <- file.path(history$directory, c("conditions.csv", "contrasts.csv", "direct.csv", reconstruction))
+    if (length(study$project_id) != 1L || !valid_ids(study$project_id)) {
+      stop("Give the new study a project_id using letters, numbers, underscores or hyphens.")
     }
-    if (length(intersect(target$ids, h_design$ids))) stop("Use distinct target and historical condition IDs.")
-    read_observed(history$counts, h_design)
+    ids <- names(history)
+    if (!is.list(history) || !valid_ids(ids) || !all(vapply(history, is.list, TRUE))) {
+      stop("Supply history as a named list with one entry per separate earlier project.")
+    }
+    if (study$project_id %in% ids) stop("The target project cannot be used as history.")
+    historical <- setNames(lapply(ids, function(id) {
+      entry <- history[[id]]
+      counts <- entry$counts
+      if (!is.character(counts) || length(counts) != 1L ||
+          !file.exists(counts) || dir.exists(counts) ||
+          (is.null(entry$study) == is.null(entry$directory))) {
+        stop("Supply counts and exactly one of study and directory for ", id, ".")
+      }
+      spec <- NULL
+      files <- character()
+      if (!is.null(entry$study)) {
+        declared <- entry$study$project_id
+        if (!is.null(declared) && !identical(declared, id)) {
+          stop("The historical study's project_id must match its name in history: ", id, ".")
+        }
+        spec <- study_spec(entry$study, provider)
+        scales <- setNames(rep(list(spec$study$ratings), length(spec$ids)), spec$ids)
+        design <- list(ids = spec$ids, ratings = scales, x = scales)
+      } else {
+        design <- load_design(entry$directory)
+        reconstruction <- if (file.exists(file.path(entry$directory, "moments.csv"))) {
+          "moments.csv"
+        } else "reconstructed.csv"
+        files <- file.path(entry$directory, c("conditions.csv", "contrasts.csv", "direct.csv", reconstruction))
+      }
+      if (length(intersect(target$ids, design$ids))) {
+        stop("Use distinct target and historical condition IDs for ", id, ".")
+      }
+      read_observed(counts, design)
+      list(spec = spec, files = files, counts = counts, checksums = tools::md5sum(c(files, counts)))
+    }), ids)
+    input_paths <- unlist(lapply(historical, function(project) c(project$files, project$counts)),
+                          use.names = FALSE)
+    if (anyDuplicated(normalizePath(input_paths, mustWork = TRUE))) {
+      stop("Use separate input files for each historical project.")
+    }
   }
-  conditions <- length(target$ids) + length(historical$ids)
+  conditions <- length(target$ids) + sum(vapply(historical, function(project) {
+    length(project$spec$ids)
+  }, 0L))
   n <- (6 + participant_repeats) * conditions
   message("Planned model requests: ", n, " across ", conditions,
           " conditions. ", 3 * conditions, " decision and ",
@@ -206,10 +236,10 @@ run_study <- function(study, provider = c("ollama", "openai"),
 
   key <- if (provider == "openai") Sys.getenv("OPENAI_API_KEY") else ""
   if (provider == "openai" && !nzchar(key)) stop("Set OPENAI_API_KEY before running the study.")
-  plan <- list(format = 1L, target = target, historical = historical, provider = provider,
+  plan <- list(format = if (calibration == "with") 2L else 1L, target = target, historical = historical, provider = provider,
                calibration = calibration, models = models, participant_repeats = participant_repeats,
                temperature = temperature, max_output_tokens = max_output_tokens, requests = n,
-               history_files_md5 = tools::md5sum(c(history_files, history$counts)))
+               history_files_md5 = tools::md5sum(character()))
   dir.create(output, recursive = TRUE, showWarnings = FALSE)
   plan_path <- file.path(output, "study_plan.rds")
   if (!file.exists(plan_path) && length(list.files(output, all.files = TRUE, no.. = TRUE))) {
@@ -231,38 +261,39 @@ run_study <- function(study, provider = c("ollama", "openai"),
     return(invisible(final))
   }
 
-  history_inputs <- NULL
-  counts_path <- NULL
-  if (calibration == "with") {
-    counts_path <- file.path(output, "history_counts.csv")
-    if (!file.copy(history$counts, counts_path, overwrite = TRUE) ||
-        !identical(unname(tools::md5sum(counts_path)), unname(tail(plan$history_files_md5, 1)))) {
-      stop("Could not preserve the historical counts recorded in the study plan.")
-    }
-    if (length(history_files)) {
-      history_inputs <- file.path(output, "history", "inputs")
-      dir.create(history_inputs, recursive = TRUE, showWarnings = FALSE)
-      if (!all(file.copy(history_files, history_inputs, overwrite = TRUE)) ||
-          !identical(unname(tools::md5sum(file.path(history_inputs, basename(history_files)))),
-                     unname(head(plan$history_files_md5, length(history_files))))) {
-        stop("Could not preserve the historical forecasts recorded in the study plan.")
-      }
+  preserve <- function(from, to, checksums) {
+    if (!all(file.copy(from, to, overwrite = TRUE)) ||
+        !identical(unname(tools::md5sum(to)), unname(checksums))) {
+      stop("Could not preserve the historical files recorded in the study plan.")
     }
   }
-  collect <- function(spec, label) {
-    collect_study_forecasts(spec, file.path(output, label), provider, models,
+  history_runs <- lapply(names(historical), function(id) {
+    project <- historical[[id]]
+    folder <- file.path(output, "history", id)
+    dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+    counts <- file.path(folder, "counts.csv")
+    preserve(project$counts, counts, tail(project$checksums, 1))
+    inputs <- file.path(folder, "inputs")
+    if (length(project$files)) {
+      dir.create(inputs, recursive = TRUE, showWarnings = FALSE)
+      preserve(project$files, file.path(inputs, basename(project$files)),
+               head(project$checksums, length(project$files)))
+    }
+    list(spec = project$spec, folder = folder, inputs = inputs, counts = counts)
+  })
+  collect <- function(spec, directory) {
+    collect_study_forecasts(spec, directory, provider, models,
                             participant_repeats, temperature, max_output_tokens, key, transport)
   }
-  target_inputs <- collect(target, "target")
-  if (!is.null(historical)) history_inputs <- collect(historical, "history")
+  target_inputs <- collect(target, file.path(output, "target"))
+  history_args <- unlist(lapply(history_runs, function(project) {
+    inputs <- if (is.null(project$spec)) project$inputs else collect(project$spec, project$folder)
+    c(inputs, project$counts)
+  }), use.names = FALSE)
 
   stage <- tempfile("forecast-", tmpdir = output)
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
-  if (calibration == "with") {
-    run_forecast("with", target_inputs, stage, history_inputs, counts_path)
-  } else {
-    run_forecast("without", target_inputs, stage)
-  }
+  do.call(run_forecast, as.list(c(calibration, target_inputs, stage, history_args)))
   if (!file.rename(stage, final)) stop("Could not move the forecast to ", final, ".")
   message("Final forecast saved in ", final, ".")
   invisible(final)
