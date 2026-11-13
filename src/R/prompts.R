@@ -8,6 +8,11 @@ make_forecast_prompts <- function(directory, population, materials, question,
   }
   if (!is.numeric(ratings) || length(ratings) < 2L || any(!is.finite(ratings)) ||
       any(diff(ratings) <= 0)) stop("Enter distinct rating values in ascending order.")
+  image_marker <- "[[IMAGE]]"
+  markers <- gregexpr(image_marker, materials, fixed = TRUE)[[1]]
+  if (markers[1] > 0L && (is.null(image) || length(markers) != 1L)) {
+    stop("Use [[IMAGE]] exactly once, with an attached image.")
+  }
   extension <- NULL
   if (!is.null(image)) {
     if (length(image) != 1L || !file.exists(image) || dir.exists(image)) {
@@ -26,7 +31,7 @@ make_forecast_prompts <- function(directory, population, materials, question,
   percent <- paste("Return one percentage for each allowed rating, in order.",
                    "The percentages must add up to 100.")
   base <- c(paste("Target population:", population), paste("Materials:", materials),
-            if (!is.null(extension)) "Use the attached vignette image as part of the study materials.",
+            if (!is.null(extension) && markers[1] < 0L) "Use the attached vignette image as part of the study materials.",
             paste("Rating question:", question),
             paste("Allowed ratings:", paste(ratings, collapse = ", ")),
             if (nzchar(anchors)) paste("Scale labels:", anchors))

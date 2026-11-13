@@ -1,8 +1,14 @@
 # Map a scored survey export to the forecast's condition IDs.
-survey_import_ui <- function(id) {
+survey_import_ui <- function(id, describe_design = FALSE) {
   ns <- NS(id)
   tagList(
-    fileInput(ns("file"), "Survey export (CSV)", accept = ".csv"),
+    if (describe_design) selectInput(ns("design"), "Design in this dataset",
+      c("Use the study or saved forecast design" = "auto", "Between participants" = "between",
+        "Within participants" = "within", "Mixed design" = "mixed")),
+    helpText("Use a UTF-8 CSV or TSV. Include a header and numeric ratings. Use the IDs from the forecast."),
+    fileInput(ns("file"), "Survey export (CSV or TSV)", accept = c(".csv", ".tsv")),
+    uiOutput(ns("example")),
+    downloadButton(ns("sample"), "Download example CSV"),
     selectInput(ns("format"), "File layout",
                 c("One row per rating (long)" = "long",
                   "One row per participant (wide)" = "wide",
@@ -20,6 +26,37 @@ survey_import_server <- function(id) {
     data <- reactive({
       req(input$file)
       response_table(input$file$datapath)
+    })
+    output$example <- renderUI({
+      design <- input$design
+      if (is.null(design)) design <- "auto"
+      if (identical(input$format, "counts")) {
+        return(helpText("Counts layout: condition,rating,count. Use one row per target and rating."))
+      }
+      text <- if (identical(input$format, "wide")) {
+        if (design == "mixed") "One row per participant. Include a group column and one rating column per item."
+        else "One row per participant. Map each rating column to the corresponding item ID."
+      } else switch(design,
+        between = "One row per rating. Example columns: group,rating. The group code is the target ID.",
+        within = "One row per item rating. Example columns: item,rating. The item code is the target ID.",
+        mixed = "One row per item rating. Example columns: group,item,rating. Select group before item.",
+        "One row per rating. Use a target ID column or select columns that together identify the target.")
+      helpText(text)
+    })
+    output$sample <- downloadHandler(function() "survey-layout-example.csv", function(file) {
+      design <- input$design
+      if (is.null(design)) design <- "auto"
+      sample <- if (identical(input$format, "counts")) {
+        data.frame(condition = c("control", "control"), rating = c(1, 2), count = c(3, 2))
+      } else if (identical(input$format, "wide")) {
+        items <- data.frame(item_1 = c(2, 4), item_2 = c(3, 5))
+        if (design == "mixed") cbind(group = c("control", "treatment"), items) else items
+      } else switch(design,
+        between = data.frame(group = c("control", "treatment"), rating = c(2, 4)),
+        within = data.frame(item = c("item_1", "item_2"), rating = c(2, 4)),
+        mixed = data.frame(group = c("control", "treatment"), item = c("item_1", "item_1"), rating = c(2, 4)),
+        data.frame(condition = c("condition_1", "condition_2"), rating = c(2, 4)))
+      write.csv(sample, file, row.names = FALSE)
     })
     output$mapping <- renderUI({
       cols <- names(data())

@@ -40,6 +40,7 @@ study_builder_ui <- function(id, prefix = "") {
       "Between: cross groups with items" = "crossed", "Within participants" = "within",
       "Mixed: groups by items" = "mixed", "Custom: enter each target and its presentations" = "custom")),
     numericInput(ns("n"), "Number of conditions or items", 3, min = 1, max = 40),
+    helpText("Write text blocks in display order. Put [[IMAGE]] on its own line to place the attached image between blocks. Leave it out for the usual attachment."),
     helpText("Set the numbers before attaching images. Use one image per display; combine several images into one card if shown together."),
     if (nzchar(prefix)) helpText("Use distinct target IDs for the new study and earlier projects."),
     uiOutput(ns("stimuli")),

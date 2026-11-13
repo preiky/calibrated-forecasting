@@ -30,6 +30,10 @@ study_spec <- function(study, provider) {
   check_material <- function(x) {
     if (!is.list(x)) stop("Define materials as list(text = ..., image = NULL).")
     check_text(x$text, "condition materials", empty = !is.null(x$image))
+    marker <- gregexpr("[[IMAGE]]", x$text, fixed = TRUE)[[1]]
+    if (marker[1] > 0L && (is.null(x$image) || length(marker) != 1L)) {
+      stop("Use [[IMAGE]] exactly once, with an attached image.")
+    }
     if (is.null(x$image)) return("")
     if (!is.character(x$image) || length(x$image) != 1L || !file.exists(x$image) ||
         dir.exists(x$image) || !tolower(tools::file_ext(x$image)) %in% c("png", "jpg", "jpeg")) {
@@ -103,7 +107,10 @@ read_request <- function(root, slot, request, provider, kind, ratings, key, tran
     response <- jsonlite::fromJSON(path, simplifyVector = FALSE)
     parse_provider_output(response, provider, kind, request$keys, ratings)
   }, error = function(e) {
-    stop("Response ", path, " could not be used: ", conditionMessage(e), call. = FALSE)
+    record("response_invalid")
+    stop(structure(list(message = paste0("Response ", slot, " could not be used: ", conditionMessage(e)),
+                        call = NULL, response_file = path),
+                   class = c("invalid_forecast_response", "error", "condition")))
   })
 }
 

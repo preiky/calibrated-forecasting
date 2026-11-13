@@ -43,12 +43,19 @@ provider_request <- function(provider, model, kind, prompt, ratings, image,
   decision <- kind == "decision"
   keys <- sprintf("rating_%03d", seq_along(ratings))
   labels <- paste("Rating", format(ratings, trim = TRUE, scientific = FALSE))
+  marker <- "[[IMAGE]]"
+  placement <- regexpr(marker, prompt, fixed = TRUE)[1]
   if (provider == "openai") {
     input <- prompt
     if (!is.null(image)) {
-      input <- list(list(role = "user", content = list(
-        list(type = "input_text", text = prompt),
-        list(type = "input_image", image_url = image$url))))
+      picture <- list(type = "input_image", image_url = image$url)
+      content <- if (placement > 0L) {
+        before <- substr(prompt, 1L, placement - 1L)
+        after <- substring(prompt, placement + nchar(marker))
+        c(if (nzchar(before)) list(list(type = "input_text", text = before)),
+          list(picture), if (nzchar(after)) list(list(type = "input_text", text = after)))
+      } else list(list(type = "input_text", text = prompt), picture)
+      input <- list(list(role = "user", content = content))
     }
     if (decision) {
       choices <- unname(Map(function(key, label) list(value = key, description = label), keys, labels))
@@ -64,12 +71,14 @@ provider_request <- function(provider, model, kind, prompt, ratings, image,
       url <- "https://api.openai.com/v1/responses"
     }
   } else if (decision) {
+    prompt <- sub(marker, "[See the attached vignette image here.]", prompt, fixed = TRUE)
     body <- list(model = model, state = prompt, questions = list(rating = list(
       type = "choice", instructions = "Use the rating requested in the study instructions.",
       criteria = as.list(setNames(labels, keys)))))
     if (!is.null(image)) body$images <- list(image$base64)
     url <- "http://127.0.0.1:11434/v1/systemone"
   } else {
+    prompt <- sub(marker, "[See the attached vignette image here.]", prompt, fixed = TRUE)
     message <- list(role = "user", content = prompt)
     if (!is.null(image)) message$images <- list(image$base64)
     body <- list(model = model, messages = list(message), stream = FALSE, think = FALSE,

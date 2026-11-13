@@ -2,6 +2,7 @@ library(shiny)
 source("src/R/practice.R")
 source("src/R/app_import.R")
 source("src/R/app_design.R")
+source("src/R/app_review.R")
 
 ui <- fluidPage(
   titlePanel("Calibrated forecasting"),
@@ -21,7 +22,9 @@ ui <- fluidPage(
         actionButton("preview", "Check inputs and request count"),
         tags$details(tags$summary("Open a saved forecast"),
           textInput("saved_forecast", "Saved run folder", placeholder = "work/forecast-..."),
-          actionButton("open_saved", "Open forecast"))
+          actionButton("open_saved", "Open forecast"),
+          actionButton("resume_saved", "Resume interrupted run")),
+        uiOutput("retry_response")
       ),
       actionButton("run", "Run forecast"),
       tags$p(textOutput("status"))
@@ -37,6 +40,7 @@ ui <- fluidPage(
           numericInput("history_n", "Number of earlier projects", 1, min = 1, max = 20),
           helpText("Define each earlier study independently or reuse a saved run. Historical responses are never sent to the model provider."),
           uiOutput("history_projects"))),
+      uiOutput("review"),
       h3("Forecast"),
       tableOutput("conditions"), tableOutput("contrasts"), tableOutput("fit"),
       imageOutput("figure", height = "auto"),
@@ -67,6 +71,13 @@ server <- function(input, output, session) {
   result <- reactiveVal(NULL)
   approved <- reactiveVal(NULL)
   prepared <- reactiveVal(NULL)
+  recovery <- reactiveVal(NULL)
+  invalid_response <- reactiveVal(NULL)
+  output$retry_response <- renderUI({
+    req(invalid_response())
+    tagList(helpText("The provider returned an unusable response. Save it for inspection and retry that request."),
+            actionButton("archive_response", "Archive response and allow retry"))
+  })
   preview_directory <- tempfile("forecast-session-")
   session$onSessionEnded(function() unlink(preview_directory, recursive = TRUE))
   template <- reactiveVal(NULL)
@@ -99,7 +110,7 @@ server <- function(input, output, session) {
         conditionalPanel(sprintf("input.prior_mode%d === 'collect'", i),
           study_builder_ui(paste0("prior_design", i), prefix = "prior")),
         conditionalPanel(sprintf("input.prior_mode%d !== 'combine'", i),
-          survey_import_ui(paste0("prior", i))),
+          survey_import_ui(paste0("prior", i), describe_design = TRUE)),
         conditionalPanel(sprintf("input.prior_mode%d === 'combine'", i),
           numericInput(paste0("part_n", i), "Number of saved parts", 2, min = 2, max = 8),
           uiOutput(paste0("part_fields", i))))
@@ -114,7 +125,7 @@ server <- function(input, output, session) {
         id <- paste0("part_", i, "_", j)
         tagList(h5(paste("Part", j)), textInput(paste0(id, "_run"), "Saved forecast run folder"),
                 numericInput(paste0(id, "_weight"), "Relative weight of this part", 1, min = .0001),
-                survey_import_ui(id))
+                survey_import_ui(id, describe_design = TRUE))
       })
     })
   })
@@ -217,6 +228,83 @@ server <- function(input, output, session) {
     completed(list(path = run, synthetic = synthetic))
     status(paste("Saved in", run))
   }
+  output$review <- renderUI({
+    req(prepared(), input$workflow == "own")
+    entries <- review_presentations(prepared()$args)
+    choices <- vapply(entries, function(entry) {
+      paste(entry$project, entry$id, entry$order, sep = " / ")
+    }, "")
+    tagList(h3("Review before sending"),
+            if (length(prepared()$args$history)) tagList(
+              h4("Imported historical ratings"),
+              helpText("Check the number of usable ratings per target. Historical designs and scales may differ."),
+              tableOutput("history_review")),
+            selectInput("review_entry", "Study, target and presentation",
+                        setNames(seq_along(choices), choices)),
+            selectInput("review_kind", "Model instruction", setNames(seq_len(7), c("Decision as participant", "Generative as participant",
+              "Decision for a random participant", "Generative for a random participant",
+              "Decision for the population", "Generative for the population", "Population mean and SD"))),
+            uiOutput("request_review"))
+  })
+  output$history_review <- renderTable({
+    req(prepared())
+    review_history(prepared()$args$history)
+  })
+  output$request_review <- renderUI({
+    req(prepared(), input$review_entry, input$review_kind)
+    args <- prepared()$args
+    entry <- review_presentations(args)[[as.integer(input$review_entry)]]
+    parts <- review_request(entry, args$provider, as.integer(input$review_kind))
+    tagList(
+      if (identical(args$provider, "ollama") && !is.null(entry$materials$image)) {
+        helpText("Ollama receives the image as a separate attachment. The text can mark its intended position.")
+      },
+      lapply(parts, function(part) {
+        if (identical(part$type, "input_image")) {
+          tags$img(src = part$image_url, alt = "Attached stimulus", style = "max-width:100%; max-height:400px;")
+        } else tags$pre(style = "white-space:pre-wrap;", part$text)
+      }))
+  })
+  execute_checked <- function(current) {
+    run <- current$output
+    if (file.exists(file.path(run, "forecast", "probabilities.csv"))) return(run)
+    settings <- paste0(run, "-inputs")
+    args <- readRDS(file.path(settings, "settings.rds"))
+    recovery(list(args = args, output = run))
+    invalid_response(NULL)
+    tryCatch(
+      do.call(run_study, c(args, list(output = run, execute = TRUE))),
+      invalid_forecast_response = function(e) {
+        invalid_response(e$response_file)
+        stop(conditionMessage(e), " Use Archive response and allow retry, then run the forecast again. Saved run: ",
+             run, call. = FALSE)
+      },
+      error = function(e) {
+        stop(conditionMessage(e), " Saved run: ", run,
+             ". Run forecast again or use Resume interrupted run after reopening RStudio.", call. = FALSE)
+      })
+    run
+  }
+  observeEvent(input$archive_response, {
+    tryCatch({
+      current <- recovery()
+      req(current, invalid_response())
+      archive_invalid_response(invalid_response(), current$output)
+      invalid_response(NULL)
+      status("The unusable response was archived. Use Run forecast or Resume interrupted run to request its replacement.")
+    }, error = function(e) status(conditionMessage(e)))
+  })
+  observeEvent(input$resume_saved, {
+    tryCatch({
+      path <- app_text(input$saved_forecast)
+      settings <- file.path(paste0(path, "-inputs"), "settings.rds")
+      if (!nzchar(path) || !file.exists(settings)) {
+        stop("Enter the run folder shown when the forecast stopped.")
+      }
+      show_run(withProgress(message = "Resuming forecast", value = 0.5,
+                            execute_checked(list(output = path))))
+    }, error = function(e) status(conditionMessage(e)))
+  })
   observeEvent(input$preview, {
     tryCatch({
       args <- run_arguments()
@@ -231,7 +319,9 @@ server <- function(input, output, session) {
         ready <- prepare(args, stage)
         n <- do.call(run_study, ready)
         dir.create("work", showWarnings = FALSE)
-        prepared(list(args = ready, n = n, output = tempfile("forecast-", tmpdir = "work")))
+        run <- tempfile("forecast-", tmpdir = "work")
+        snapshot <- save_app_run(ready, paste0(run, "-inputs"))
+        prepared(list(args = snapshot, n = n, output = run))
         approved(args)
         status(paste(n, "model requests planned. Click Run forecast to send them."))
       }
@@ -246,13 +336,7 @@ server <- function(input, output, session) {
           args <- run_arguments()
           current <- prepared()
           if (is.null(current) || !identical(args, approved())) stop("Check the current inputs first.")
-          tryCatch({
-            do.call(run_study, c(current$args, list(output = current$output, execute = TRUE)))
-          }, error = function(e) {
-            stop(conditionMessage(e), " Run forecast again in this session to continue with the same inputs.",
-                 call. = FALSE)
-          })
-          current$output
+          execute_checked(current)
         }
       })
       show_run(run, synthetic = input$workflow == "practice")
