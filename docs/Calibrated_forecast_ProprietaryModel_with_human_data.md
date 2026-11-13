@@ -124,22 +124,167 @@ For a between-participant study that crosses group instructions with separately 
 
 ### Add the earlier projects
 
-Replace `history <- NULL` in your study file. Give the new study its own `project_id` and use one entry per earlier project. Each entry pairs its forecast inputs with the observed count table. For saved runs, use the run folder that contains `target/` and `forecast/`:
+Keep the new project entirely out of the historical inputs. For each earlier project, prepare **the eight model forecast sources and the observed rating counts for the same targets**. Use the same model family and forecast procedure as for the new study. A final calibrated figure, a table of means and SDs, or a paper reporting only an effect size cannot replace these inputs.
+
+Earlier projects do not have to match the new study or each other. Keep each project's own population, materials, questions, rating scale, orders and planned contrasts. Use one entry in `history` per separate project, with a separate counts file for each. A project with more items or respondents does not receive more total weight in fitting simply because it is larger. Within each project, the fitting retains the relative weights of its targets and contrasts. The guide's template uses equal target weights by default.
+
+| Example earlier project | Forecast targets | Rating scale | How to prepare responses |
+| --- | --- | --- | --- |
+| `earlier_between` | 2 groups | 1–5 | Use the group and rating columns. |
+| `earlier_within` | 3 items, pooled over assigned orders | 1–7 | Name the rating column for each item; keep one response per participant and item. |
+| `earlier_mixed` | 2 groups × 2 items, pooled over order within each group | 0–10 | Join the group and item codes; keep one response per participant and item. |
+
+For each project, choose the route below that matches what you have. You can mix routes in a single forecast.
+
+#### A. You already have the model forecasts
+
+Use the **run folder** from the earlier forecast, the one containing `target/inputs/` and `forecast/`. If you already have a counts CSV with columns `condition,rating,count`, use it directly. Otherwise create it from the earlier project's responses:
+
+```r
+# Group and Score are columns in the earlier project's response export.
+response_counts(
+  "work/earlier_between_responses.csv", "work/earlier_between_counts.csv",
+  run = "work/earlier_between_run", targets = "Group", rating = "Score",
+  prefix = "hb"
+)
+```
+
+Use `prefix = "hb"` only if the saved run used IDs such as `hb_control` and the export contains `control`. If the export already uses the exact target IDs, omit `prefix`. To check the saved IDs and make a blank spreadsheet instead, run `forecast_counts("work/earlier_between_run", file = "work/earlier_between_counts.csv")`. Fill in the count for every rating, using zero for ratings nobody selected.
+
+In `work/my_study.R`, register that project with `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")`. This makes no model requests for the saved project. Check that the saved inputs came from the intended model family, model versions and settings; the counts check cannot verify those choices. Use the same response reshaping examples below for saved within and mixed runs; pass `run = "..."` in place of `study = ...`.
+
+#### B. You have the responses and materials, but still need the model forecasts
+
+Paste the study definitions you need **after your new study definition and before `history <- ...`** in `work/my_study.R`. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. The raw response files and counts stay local; they are used for fitting, never included in model prompts. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
+
+**Earlier between-participant study.** The export has columns `Group` (codes `control` or `message`) and `Score` (numeric ratings). Here the response code `message` maps to the forecast target `hb_message`.
+
+```r
+earlier_between <- list(
+  project_id = "earlier_between",
+  population = "Adults living in Sweden",
+  question = "How convincing is this message?",
+  ratings = 1:5, anchors = "1 = Not at all; 5 = Very",
+  conditions = list(
+    hb_control = stimulus("The town is considering a new park."),
+    hb_message = stimulus("The town is considering a new park to make walking easier.")
+  ),
+  contrasts = compare_to_reference(c("hb_control", "hb_message"), "hb_control")
+)
+```
+
+```r
+response_counts(
+  "work/earlier_between_responses.csv", "work/earlier_between_counts.csv",
+  study = earlier_between, targets = "Group", rating = "Score", prefix = "hb"
+)
+```
+
+**Earlier within-participant study.** The export has one row per participant, with scores in columns `Q1`, `Q2`, and `Q3` for the same three items regardless of presentation order. If your export uses columns for *positions* rather than item identities, relabel each score by the item actually shown before using the helper. This example uses three cyclic orders with equal assignment; pass your actual `orders` and `weights` if they differ.
+
+```r
+within_items <- list(
+  parks = stimulus("Add more parks."),
+  transit = stimulus("Add more bus routes."),
+  paths = stimulus("Add more cycle paths.")
+)
+earlier_within <- list(
+  project_id = "earlier_within",
+  population = "Adults living in Sweden",
+  question = "How much do you support this proposal?",
+  ratings = 1:7, anchors = "1 = Strongly oppose; 7 = Strongly support",
+  conditions = ordered_conditions(within_items, prefix = "hw"),
+  contrasts = compare_to_reference(c("hw_parks", "hw_transit", "hw_paths"), "hw_parks")
+)
+```
+
+```r
+within_scores <- wide_responses(
+  "work/earlier_within_responses.csv",
+  items = c(parks = "Q1", transit = "Q2", paths = "Q3")
+)
+response_counts(
+  within_scores, "work/earlier_within_counts.csv",
+  study = earlier_within, targets = "item", prefix = "hw"
+)
+```
+
+**Earlier mixed study.** The export is already long: it has one scored row per participant and item, with columns `Group` (`plain` or `info`), `Item` (`parks` or `paths`) and `Score`. In this example, the two orders are assigned equally in the plain group and 2:1 in the info group.
+
+```r
+mixed_items <- list(
+  parks = stimulus("Add more parks."),
+  paths = stimulus("Add more cycle paths.")
+)
+mixed_orders <- list(parks_first = c("parks", "paths"),
+                     paths_first = c("paths", "parks"))
+earlier_mixed <- list(
+  project_id = "earlier_mixed",
+  population = "Adults living in Sweden",
+  question = "How much do you support this proposal?",
+  ratings = 0:10, anchors = "0 = Strongly oppose; 10 = Strongly support",
+  conditions = c(
+    ordered_conditions(mixed_items, orders = mixed_orders, prefix = "hm_plain"),
+    ordered_conditions(mixed_items, orders = mixed_orders, weights = c(2, 1),
+                       prefix = "hm_info", introduction = "Consider the expected benefits.")
+  ),
+  contrasts = average_item_contrast("info_minus_plain", names(mixed_items),
+                                   positive = "hm_info", negative = "hm_plain")
+)
+```
+
+```r
+response_counts(
+  "work/earlier_mixed_responses.csv", "work/earlier_mixed_counts.csv",
+  study = earlier_mixed, targets = c("Group", "Item"), rating = "Score", prefix = "hm"
+)
+```
+
+For instance, the rows below contribute two ratings to `hm_info_parks` and one to `hm_plain_paths`. The actual file must contain usable ratings for **all four** targets. A mixed export in wide format can first be reshaped with `wide_responses(data, items = c(parks = "Q1", paths = "Q2"), group = "Group")`; then use `targets = c("group", "item")` and leave `rating` at its default.
+
+```text
+Group,Item,Score
+info,parks,7
+info,parks,7
+plain,paths,4
+```
+
+The count table includes one row per allowed rating and target. For the rows above it includes `hm_info_parks,7,2` and `hm_plain_paths,4,1`. The helper checks that the IDs match and that scores are on the specified scale. It does not reverse-score items, compute composites, remove duplicate participant rows or apply study exclusions. Do those steps first using the original scoring and analysis rules. Blank scores stop the conversion unless you explicitly use `drop_missing = TRUE`. Order is not a target column here: the forecasts already mix orders within each item and group. Pool observed ratings within the matching item and group. If realized order shares differ materially from those used for the forecast, align the historical forecast mixture and observed counts before fitting; the helper does not reweight ratings by order.
+
+**Several experiments or scales in one earlier project.** If they share a scale and can be specified together, use one study definition with distinct target and contrast names. Otherwise, give each part its own study file, choose a different `output` folder for each, and use `calibration <- "without"` to collect the source forecasts. Use the same model family and settings as in the new study. The combination uses those source forecasts, regardless of the calibration applied in the part's saved figure. Make its counts file as above, then combine the runs into **one** historical entry:
+
+```r
+combined_history <- combine_history_runs(
+  runs = c("work/prior_part_a", "work/prior_part_b"),
+  counts = c("work/prior_a_counts.csv", "work/prior_b_counts.csv"),
+  output = "work/prior_combined"
+)
+# Add prior_combined = combined_history inside your history <- list(...) below.
+```
+
+Run this once in the Console after making the part files. On later sessions use `history_project(run = "work/prior_combined", counts = "work/prior_combined/target_counts.csv")` in the history list. Use distinct target and contrast names across the parts. Parts have equal relative weight by default; use `weights` if the original analysis specified a different weighting. Each part keeps its scale and its own contrasts. The tool does not compare means across incompatible scales. Keep unadministered group-by-item combinations out of the study definitions and counts.
+
+#### Register the projects and check the preview
+
+After generating the counts files, replace `history <- NULL` in the new study file. Each list name is a project ID. The condition IDs in the historical projects must be distinct from those in the new study. This example reuses the between forecasts and generates the other two sets from their study definitions:
 
 ```r
 history <- list(
-  earlier_project_a = history_project(
-    run = "work/project_a", counts = "work/project_a/target_counts.csv"
+  earlier_between = history_project(
+    run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv"
   ),
-  earlier_project_b = history_project(
-    run = "work/project_b", counts = "work/project_b/target_counts.csv"
+  earlier_within = history_project(
+    study = earlier_within, counts = "work/earlier_within_counts.csv"
+  ),
+  earlier_mixed = history_project(
+    study = earlier_mixed, counts = "work/earlier_mixed_counts.csv"
   )
 )
 ```
 
-For a saved run, `forecast_counts("work/project_a")` creates the table to fill in. Enter one count per rating and target. Match the historical design and scoring; if forecasts pool orders, pool the observed counts over those orders too. To generate missing forecasts, define the earlier study in the same format as `study` and use `history_project(study = historical_study, counts = "work/project_b_counts.csv")`. Use its own project and target IDs. For that route, `make_counts_template("work/project_b_counts.csv", names(historical_study$conditions), historical_study$ratings)` creates the blank counts table before the run.
+If the between forecasts also need generating, replace its `run = ...` with `study = earlier_between`. The preview validates all count files before any requests are sent. For the three-condition new study above, the saved between run adds zero requests. The within project adds nine presentations (three items × three orders) and the mixed project adds eight (two groups × two items × two orders). With the default 20 participant repetitions, the preview reports **520 requests** across 20 presentations, including the new study. After the run, check that `historical_projects` in `corrections.csv` is 3.
 
-The calibration fits on separate projects with equal total weight per project. The forecast for the new study does not use any of its human responses. Earlier projects can use different rating scales. If you have no suitable history, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
+If you have no suitable earlier projects, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
 
 ## 3. Run the forecast
 
