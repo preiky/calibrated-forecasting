@@ -9,6 +9,21 @@ Use these guides to forecast responses on an ordered rating scale. Edit the [stu
 
 The with-data procedure fits on relevant human responses and matching forecasts from separate earlier projects, with equal total weight per project. Each guide explains model setup, how to run the study and how to interpret the figure and output tables. Each guide includes ready-to-use R commands for image stimuli, contrasts across three or more means, multiple items and counterbalancing. A synthetic example lets you try the workflow and see the resulting figure without making model requests.
 
+## Try it without an API key
+
+Open the RStudio project from the downloaded ZIP. Install the packages once, then choose the R example or the local app:
+
+```r
+install.packages(c("curl", "jsonlite", "shiny"))
+source("practice.R")   # Run the example and open the figure.
+# Or run this instead to choose the method in the browser:
+source("start_app.R")
+```
+
+The examples run both calibration procedures on synthetic inputs. With human data, the example starts from response exports for three earlier projects (between, within and mixed), each with its own scale. Without human data, it forecasts the three target conditions from synthetic model responses only. Each run writes a figure, tables and an editable R template under `work/`.
+
+The local app runs both examples and accepts study text, images and contrasts for a real forecast with Ollama or OpenAI. For with-data runs in the app, supply prepared historical run folders and counts. Use the R template for custom order schedules, interactions and generating missing historical forecasts. The app opens in your browser and uses a loopback connection on your own computer. It is not a hosted service.
+
 ## Run a forecast for your study
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.

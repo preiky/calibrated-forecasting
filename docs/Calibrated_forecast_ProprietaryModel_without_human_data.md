@@ -152,25 +152,28 @@ forecast_counts(output)
 evaluate_forecast(output)
 ```
 
-### Try the three-condition example without making model requests
+### Try the whole workflow without a model or API key
 
-Run this in the Console. It uses the hiring materials above and synthetic model outputs. It saves the same forecast figure and tables as a study run. If the example folder already exists, give `run_hiring_example()` a different `output` folder.
+From the RStudio Console, run:
 
 ```r
-source("src/R/automate.R")
-source("src/R/example.R")
-example_run <- run_hiring_example("without")
+source("src/R/practice.R")
+example_run <- run_practice("without")
 example_results <- forecast_results(example_run)
 ```
 
+The three image conditions use synthetic model responses for the full set of forecast instructions. The R code reconstructs the moment-based forecasts and runs the fixed calibration rule. No human ratings or historical project are supplied.
+
+The Console prints where the results are saved. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
+
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| Degree − no degree | 12.20 | 18.14 | 0.67 |
-| Degree with explanation − no degree | 17.91 | 17.91 | 1.00 |
-| Average of the two degree conditions − no degree | 15.06 | 17.93 | 0.84 |
+| Degree − no degree | 9.43 | 17.91 | 0.53 |
+| Degree with explanation − no degree | 10.47 | 17.90 | 0.59 |
+| Average of the two degree conditions − no degree | 9.95 | 17.89 | 0.56 |
 
-In this example, `selection.csv` reports `G.P` as the starting source and an SD ratio of 0.503. The figure below shows the three distributions. Dashed lines mark their means.
+![Synthetic forecast distributions and planned contrasts](assets/practice-without.png)
 
-![Three synthetic rating distributions and planned contrasts](assets/forecast-three-without.png)
+To try the same workflow through a form, install `shiny` once with `install.packages("shiny")`, then run `source("start_app.R")`. Select **Try the synthetic example** and the calibration method. For real forecasts, the local app accepts text, images and prepared history. Use the R study file for custom order schedules or generating forecasts for earlier studies.
 
 [All four guides](../README.md)

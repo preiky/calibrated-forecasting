@@ -316,25 +316,28 @@ forecast_counts(output)
 evaluate_forecast(output)
 ```
 
-### Try the three-condition example without making model requests
+### Try the whole workflow without a model or API key
 
-Run this in the Console. It uses the hiring materials above and synthetic model outputs. It saves the same forecast figure and tables as a study run. If the example folder already exists, give `run_hiring_example()` a different `output` folder.
+From the RStudio Console, run:
 
 ```r
-source("src/R/automate.R")
-source("src/R/example.R")
-example_run <- run_hiring_example("with")
+source("src/R/practice.R")
+example_run <- run_practice("with")
 example_results <- forecast_results(example_run)
 ```
 
+The example starts with three synthetic response exports: between (2 groups, 1–5), within (3 items, 1–7) and mixed (2 groups × 2 items, 0–10). The R code converts those exports to counts, runs the eight forecast sources using synthetic model responses, and fits the calibration on the three earlier projects. The new three-condition study has no observed responses in this run. In the output, `historical_projects` is 3.
+
+The Console prints where the results are saved. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts, then replace the historical study definitions and their response paths. Use new counts filenames so R builds counts from your exports. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
+
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| Degree − no degree | 9.97 | 17.73 | 0.56 |
-| Degree with explanation − no degree | 14.68 | 17.48 | 0.84 |
-| Average of the two degree conditions − no degree | 12.32 | 17.50 | 0.70 |
+| Degree − no degree | 11.58 | 18.38 | 0.63 |
+| Degree with explanation − no degree | 13.20 | 18.35 | 0.72 |
+| Average of the two degree conditions − no degree | 12.39 | 18.36 | 0.67 |
 
-In this example, `corrections.csv` records two synthetic earlier projects. The figure below shows the three distributions. Dashed lines mark their means.
+![Synthetic forecast distributions and planned contrasts](assets/practice-with.png)
 
-![Three synthetic rating distributions and planned contrasts](assets/forecast-three-with.png)
+To try the same workflow through a form, install `shiny` once with `install.packages("shiny")`, then run `source("start_app.R")`. Select **Try the synthetic example** and the calibration method. For real forecasts, the local app accepts text, images and prepared history. Use the R study file for custom order schedules or generating forecasts for earlier studies.
 
 [All four guides](../README.md)
