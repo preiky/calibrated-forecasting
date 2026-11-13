@@ -50,15 +50,15 @@ survey_import_server <- function(id) {
       mode <- input$format
       path <- input$file$datapath
       if (identical(mode, "counts")) return(list(path = path, mode = mode))
-      prefix <- trimws(input$prefix)
+      prefix <- app_text(input$prefix)
       prefix <- if (nzchar(prefix)) prefix else NULL
       if (identical(mode, "wide")) {
         items <- input$items
         if (!length(items)) stop("Select the rating columns.")
-        ids <- trimws(input$labels)
+        ids <- app_text(input$labels)
         ids <- if (nzchar(ids)) trimws(strsplit(ids, ",", fixed = TRUE)[[1]]) else items
         if (length(ids) != length(items)) stop("Supply one item ID per rating column.")
-        group <- if (nzchar(input$group)) input$group else NULL
+        group <- app_optional(input$group)
         return(list(path = path, mode = mode, items = setNames(items, ids), group = group,
                     prefix = prefix, skip = input$skip))
       }
@@ -71,8 +71,12 @@ survey_import_server <- function(id) {
   })
 }
 
-survey_counts <- function(spec, run, file) {
-  design <- load_design(file.path(run, "target", "inputs"))
+survey_counts <- function(spec, run = NULL, file, study = NULL) {
+  design <- if (is.null(study)) load_design(file.path(run, "target", "inputs")) else {
+    ids <- names(study$conditions)
+    scales <- setNames(rep(list(study$ratings), length(ids)), ids)
+    list(ids = ids, ratings = scales, x = scales)
+  }
   if (identical(spec$mode, "counts")) {
     read_observed(spec$path, design)
     if (!file.copy(spec$path, file)) stop("Could not save the validated counts.")
@@ -80,10 +84,10 @@ survey_counts <- function(spec, run, file) {
   }
   if (identical(spec$mode, "wide")) {
     data <- wide_responses(spec$path, spec$items, spec$group)
-    return(response_counts(data, file, run = run, prefix = spec$prefix,
+    return(response_counts(data, file, run = run, study = study, prefix = spec$prefix,
                            targets = c(if (!is.null(spec$group)) "group", "item"),
                            drop_missing = spec$skip))
   }
-  response_counts(spec$path, file, run = run, targets = spec$targets,
+  response_counts(spec$path, file, run = run, study = study, targets = spec$targets,
                   rating = spec$rating, prefix = spec$prefix, drop_missing = spec$skip)
 }

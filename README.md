@@ -27,7 +27,11 @@ The local Shiny app collects model responses and calibrates the forecast. Under 
 - **With historical human data:** For each earlier project, point to its saved forecast run and select the survey CSV. Pick the columns that identify the rating and target, or map one rating column per item. Already tabulated counts also work. If you do not have model forecasts for an earlier study, run that study on its own first and reuse the saved run folder.
 - **After the new study:** Under **Evaluate after collecting responses**, select the new study's survey CSV. The app compares the observed responses with the saved forecast without fitting on them.
 
-Use the R study file for custom order schedules and interactions. The app is local; no public hosting is required.
+Under **Design**, choose between, crossed between, within, mixed, or custom presentations. Enter the conditions or items, then add group instructions as needed. For sequential items, choose fixed order, cyclic counterbalancing, or enter your own sequences and assignment weights for each group. For example, `2: item_1, item_2` and `1: item_2, item_1` assign the two orders in a 2:1 ratio. The schedule preview shows the assignment shares. For an earlier image in a sequence, supply a short description; the model receives the current image and that description. For displays with multiple images shown together, combine them into a single image file.
+
+Under **Planned comparisons**, select a reference, compare the averages of two sets of targets, or enter named coefficients for a planned contrast or interaction. The displayed target IDs are also the codes to match in survey imports. The app forecasts marginal distributions, not within-person covariance.
+
+Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app is local; no public hosting is required.
 
 The [Shinylive browser version](docs/Browser_demo.md) can be exported to a static HTTPS site for demos and calibration of existing forecasts. A hosted copy does not need a local Shiny port.
 

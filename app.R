@@ -1,6 +1,7 @@
 library(shiny)
 source("src/R/practice.R")
 source("src/R/app_import.R")
+source("src/R/app_design.R")
 
 ui <- fluidPage(
   titlePanel("Calibrated forecasting"),
@@ -16,15 +17,7 @@ ui <- fluidPage(
                                                 "Proprietary models (OpenAI)" = "openai")),
         helpText("Start Ollama first, or set your OpenAI key in R before opening the app."),
         textInput("project_id", "Project ID", placeholder = "e.g. hiring_study"),
-        textInput("population", "Target population"),
-        textInput("question", "Rating question"),
-        textInput("scale", "Allowed ratings (e.g. 1:5 or 0, 25, 50, 75, 100)", "1:5"),
-        textInput("anchors", "Scale labels"),
         numericInput("repeats", "Participant repetitions per target", 20, min = 1, max = 10000),
-        conditionalPanel("input.calibration === 'with'",
-          numericInput("history_n", "Number of earlier projects", 1, min = 1, max = 20),
-          uiOutput("history_projects"),
-          helpText("Use a saved forecast run from the same model family for each earlier project. To create one in this app, forecast the earlier study separately and save its run folder.")),
         actionButton("preview", "Check inputs and request count")
       ),
       actionButton("run", "Run forecast"),
@@ -34,12 +27,13 @@ ui <- fluidPage(
       conditionalPanel("input.workflow === 'practice'",
         tags$p("Try a three-condition study with images. With historical data, the example fits on synthetic responses from three earlier projects: between, within and mixed. No provider or API key is used.")),
       conditionalPanel("input.workflow === 'own'",
-        h3("Materials"),
-        helpText("Enter one row per target. For scheduled orders, use the study script. The results use the same calibration code."),
-        numericInput("n", "Number of targets", 3, min = 2, max = 30),
-        uiOutput("materials"),
-        selectInput("reference", "Reference target", choices = NULL),
-        checkboxInput("joint", "Also compare the average of the other targets with the reference")),
+        h3("New study"),
+        study_builder_ui("new"),
+        conditionalPanel("input.calibration === 'with'",
+          h3("Earlier projects"),
+          numericInput("history_n", "Number of earlier projects", 1, min = 1, max = 20),
+          helpText("Define each earlier study independently or reuse a saved run. Historical responses are never sent to the model provider."),
+          uiOutput("history_projects"))),
       h3("Forecast"),
       tableOutput("conditions"), tableOutput("contrasts"), tableOutput("fit"),
       imageOutput("figure", height = "auto"),
@@ -55,7 +49,7 @@ app_scale <- function(value) {
   value <- trimws(value)
   if (grepl("^-?[0-9]+ *: *-?[0-9]+$", value)) {
     ends <- as.numeric(strsplit(value, ":", fixed = TRUE)[[1]])
-    if (diff(ends) < 1 || diff(ends) > 254) stop("Enter 2 to 255 ascending ratings.")
+    if (any(!is.finite(ends)) || diff(ends) < 1 || diff(ends) > 254) stop("Enter 2 to 255 ascending ratings.")
     return(seq(ends[1], ends[2]))
   }
   x <- suppressWarnings(as.numeric(strsplit(value, ",", fixed = TRUE)[[1]]))
@@ -75,6 +69,14 @@ server <- function(input, output, session) {
   evaluation_status <- reactiveVal("")
   evaluation_import <- survey_import_server("target_survey")
   imports <- lapply(seq_len(20), function(i) survey_import_server(paste0("prior", i)))
+  builder <- study_builder_server("new", reactive(app_text(input$project_id)))
+  prior_builders <- lapply(seq_len(20), function(i) {
+    study_builder_server(paste0("prior_design", i),
+                         reactive(app_text(input[[paste0("prior_id", i)]])))
+  })
+  part_imports <- lapply(seq_len(20), function(i) {
+    lapply(seq_len(8), function(j) survey_import_server(paste0("part_", i, "_", j)))
+  })
   output$history_projects <- renderUI({
     n <- input$history_n
     req(length(n) == 1L, is.finite(n), n >= 1, n <= 20, n == floor(n))
@@ -82,9 +84,32 @@ server <- function(input, output, session) {
       tags$details(open = NA,
         tags$summary(paste("Earlier project", i)),
         textInput(paste0("prior_id", i), "Project ID", paste0("earlier_", i)),
-        textInput(paste0("prior_run", i), "Saved forecast run folder",
-                  placeholder = "work/forecast-example"),
-        survey_import_ui(paste0("prior", i)))
+        selectInput(paste0("prior_mode", i), "Model forecasts",
+                    c("Reuse a saved run" = "saved", "Collect forecasts for this earlier study" = "collect",
+                      "Combine saved parts into one project" = "combine")),
+        conditionalPanel(sprintf("input.prior_mode%d === 'saved'", i),
+          textInput(paste0("prior_run", i), "Saved forecast run folder",
+                    placeholder = "work/forecast-example")),
+        conditionalPanel(sprintf("input.prior_mode%d === 'collect'", i),
+          study_builder_ui(paste0("prior_design", i), prefix = "prior")),
+        conditionalPanel(sprintf("input.prior_mode%d !== 'combine'", i),
+          survey_import_ui(paste0("prior", i))),
+        conditionalPanel(sprintf("input.prior_mode%d === 'combine'", i),
+          numericInput(paste0("part_n", i), "Number of saved parts", 2, min = 2, max = 8),
+          uiOutput(paste0("part_fields", i))))
+    })
+  })
+  for (index in seq_len(20)) local({
+    i <- index
+    output[[paste0("part_fields", i)]] <- renderUI({
+      req(identical(input[[paste0("prior_mode", i)]], "combine"))
+      n <- app_size(input[[paste0("part_n", i)]], 8L, "saved parts", 2L)
+      lapply(seq_len(n), function(j) {
+        id <- paste0("part_", i, "_", j)
+        tagList(h5(paste("Part", j)), textInput(paste0(id, "_run"), "Saved forecast run folder"),
+                numericInput(paste0(id, "_weight"), "Relative weight of this part", 1, min = .0001),
+                survey_import_ui(id))
+      })
     })
   })
   output$evaluation <- renderUI({
@@ -97,51 +122,9 @@ server <- function(input, output, session) {
   output$evaluation_status <- renderText(evaluation_status())
   output$scores <- renderTable(scores(), digits = 3)
   output$status <- renderText(status())
-  count <- reactive({
-    req(input$n, input$n >= 2, input$n <= 30, input$n == floor(input$n))
-    as.integer(input$n)
-  })
-  output$materials <- renderUI({
-    lapply(seq_len(count()), function(i) {
-      fluidRow(column(3, textInput(paste0("id", i), "Target ID", paste0("target_", i))),
-               column(5, textAreaInput(paste0("text", i), "Text", rows = 2)),
-               column(4, fileInput(paste0("image", i), "Image (optional)",
-                                   accept = c("image/png", "image/jpeg"))))
-    })
-  })
-  ids <- reactive(vapply(seq_len(count()), function(i) {
-    value <- input[[paste0("id", i)]]
-    if (is.null(value)) paste0("target_", i) else trimws(value)
-  }, ""))
-  observe({
-    options <- ids()
-    selected <- isolate(input$reference)
-    updateSelectInput(session, "reference", choices = options,
-                      selected = if (length(selected) && selected %in% options) selected else options[1])
-  })
   run_arguments <- function() {
-    names <- ids()
-    design_ids(names, "target IDs")
-    project_id <- trimws(input$project_id)
-    design_ids(project_id, "new project ID")
-    study <- list(project_id = project_id, population = input$population, question = input$question,
-                  anchors = input$anchors, ratings = app_scale(input$scale))
-    study$conditions <- setNames(lapply(seq_along(names), function(i) {
-      photo <- input[[paste0("image", i)]]
-      path <- if (!is.null(photo)) {
-        ext <- tolower(tools::file_ext(photo$name))
-        if (!ext %in% c("png", "jpg", "jpeg")) stop("Use a PNG or JPEG.")
-        target <- paste0(photo$datapath, ".", ext)
-        if (!file.exists(target) && !file.copy(photo$datapath, target)) stop("Could not read image.")
-        target
-      }
-      stimulus(input[[paste0("text", i)]], image = path)
-    }), names)
-    study$contrasts <- compare_to_reference(names, input$reference)
-    if (isTRUE(input$joint) && length(names) > 2L) {
-      study$contrasts <- rbind(study$contrasts, compare_mean_sets("average_minus_reference",
-        setdiff(names, input$reference), input$reference))
-    }
+    study <- builder()
+    design_ids(study$project_id, "new project ID")
     history <- NULL
     if (input$calibration == "with") {
       n <- input$history_n
@@ -150,15 +133,32 @@ server <- function(input, output, session) {
       }
       ids <- vapply(seq_len(n), function(i) trimws(input[[paste0("prior_id", i)]]), "")
       design_ids(ids, "earlier project IDs")
-      history <- setNames(lapply(seq_len(n), function(i) {
-        run <- trimws(input[[paste0("prior_run", i)]])
-        if (!dir.exists(file.path(run, "target", "inputs")) || !nzchar(run)) {
-          stop("Enter the saved forecast run folder for ", ids[i], ".")
+      saved_run <- function(path, label) {
+        run <- app_text(path)
+        if (!nzchar(run) || !dir.exists(file.path(run, "target", "inputs"))) {
+          stop("Enter the saved forecast run folder for ", label, ".")
         }
         if (file.exists(file.path(run, ".synthetic-example"))) {
-          stop("Use a real forecast run for ", ids[i], ", rather than a synthetic example.")
+          stop("Use a real forecast run for ", label, ", rather than a synthetic example.")
         }
-        list(run = run, survey = imports[[i]]())
+        run
+      }
+      history <- setNames(lapply(seq_len(n), function(i) {
+        if (identical(input[[paste0("prior_mode", i)]], "combine")) {
+          parts_n <- app_size(input[[paste0("part_n", i)]], 8L, "saved parts", 2L)
+          parts <- lapply(seq_len(parts_n), function(j) {
+            id <- paste0("part_", i, "_", j)
+            list(run = saved_run(input[[paste0(id, "_run")]], paste(ids[i], "part", j)),
+                 survey = part_imports[[i]][[j]](), weight = input[[paste0(id, "_weight")]])
+          })
+          return(list(parts = parts))
+        }
+        survey <- imports[[i]]()
+        if (identical(input[[paste0("prior_mode", i)]], "collect")) {
+          return(list(study = prior_builders[[i]](), survey = survey))
+        }
+        run <- saved_run(input[[paste0("prior_run", i)]], ids[i])
+        list(run = run, survey = survey)
       }), ids)
     }
     list(study = study, provider = input$provider, calibration = input$calibration,
@@ -169,9 +169,18 @@ server <- function(input, output, session) {
     dir.create(folder, recursive = TRUE, showWarnings = FALSE)
     args$history <- setNames(lapply(names(args$history), function(id) {
       entry <- args$history[[id]]
+      if (!is.null(entry$parts)) {
+        paths <- vapply(seq_along(entry$parts), function(i) {
+          part <- entry$parts[[i]]
+          survey_counts(part$survey, part$run, file.path(folder, paste0(id, "_part_", i, ".csv")))
+        }, "")
+        return(combine_history_runs(vapply(entry$parts, function(x) x$run, ""), paths,
+                                    file.path(folder, id),
+                                    vapply(entry$parts, function(x) x$weight, 0.0)))
+      }
       counts <- file.path(folder, paste0(id, ".csv"))
-      survey_counts(entry$survey, entry$run, counts)
-      history_project(run = entry$run, counts = counts)
+      survey_counts(entry$survey, entry$run, counts, study = entry$study)
+      history_project(run = entry$run, study = entry$study, counts = counts)
     }), names(args$history))
     args
   }
