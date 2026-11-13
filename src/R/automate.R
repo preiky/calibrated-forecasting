@@ -4,6 +4,7 @@ source("src/R/templates.R")
 source("src/R/forecast.R")
 source("src/R/providers.R")
 source("src/R/design.R")
+source("src/R/workflow.R")
 
 study_spec <- function(study, provider) {
   if (!is.list(study) || !is.list(study$conditions)) stop("Define a study and its named conditions.")

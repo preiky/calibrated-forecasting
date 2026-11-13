@@ -7,7 +7,7 @@ Use these guides to forecast responses on an ordered rating scale. Edit the [stu
 | Open with local Ollama | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data-1.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
 | Proprietary with the OpenAI API | [With human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) |
 
-The with-data procedure fits on relevant human responses and matching forecasts from separate earlier projects, with equal total weight per project. Each guide explains model setup, how to run the study and how to interpret the figure and output tables. Each guide includes examples for between-participant, within-participant and mixed designs, with R helpers for multiple items and counterbalancing.
+The with-data procedure fits on relevant human responses and matching forecasts from separate earlier projects, with equal total weight per project. Each guide explains model setup, how to run the study and how to interpret the figure and output tables. Each guide includes ready-to-use R commands for image stimuli, contrasts across three or more means, multiple items and counterbalancing. A synthetic example lets you try the workflow and see the resulting figure without making model requests.
 
 ## Run a forecast for your study
 

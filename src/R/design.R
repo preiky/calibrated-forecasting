@@ -127,3 +127,29 @@ average_item_contrast <- function(label, items, positive, negative,
   planned_contrast(label, setNames(c(-w, w), c(paste(negative, items, sep = "_"),
                                              paste(positive, items, sep = "_"))), weight)
 }
+
+# A vignette can be text, a PNG or JPEG, or both.
+stimulus <- function(text = "", image = NULL, question = NULL, prior_text = NULL) {
+  list(text = text, image = image, question = question, prior_text = prior_text)
+}
+
+# Return one comparison per non-reference target, all in the same direction.
+compare_to_reference <- function(targets, reference, weight = 1) {
+  design_ids(targets, "comparison targets")
+  if (length(targets) < 2L || length(reference) != 1L || !reference %in% targets) {
+    stop("Supply two or more targets and one reference from that set.")
+  }
+  do.call(rbind, lapply(setdiff(targets, reference), function(id) {
+    planned_contrast(paste0(id, "_minus_", reference),
+                     setNames(c(-1, 1), c(reference, id)), weight)
+  }))
+}
+
+# Compare the average of one set of means with the average of another set.
+compare_mean_sets <- function(label, positive, negative, weight = 1) {
+  design_ids(c(positive, negative), "distinct comparison targets")
+  if (!length(positive) || !length(negative)) stop("Supply at least one target on each side.")
+  planned_contrast(label, setNames(c(rep(1 / length(positive), length(positive)),
+                                     rep(-1 / length(negative), length(negative))),
+                                   c(positive, negative)), weight)
+}
