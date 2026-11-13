@@ -3,6 +3,7 @@ source("src/R/practice.R")
 source("src/R/app_import.R")
 source("src/R/app_design.R")
 source("src/R/app_review.R")
+source("src/R/factorial_example.R")
 
 ui <- fluidPage(
   titlePanel("Calibrated forecasting"),
@@ -10,6 +11,7 @@ ui <- fluidPage(
   sidebarLayout(
     sidebarPanel(
       selectInput("workflow", "Study", c("Try the synthetic example" = "practice",
+                                        "Try the 2 x 3 x 4 synthetic walkthrough" = "factorial",
                                         "Forecast my study" = "own")),
       selectInput("calibration", "Calibration", c("Without historical human data" = "without",
                                                   "With historical human data" = "with")),
@@ -26,12 +28,26 @@ ui <- fluidPage(
           actionButton("resume_saved", "Resume interrupted run")),
         uiOutput("retry_response")
       ),
+      conditionalPanel("input.workflow === 'factorial'",
+        helpText("This example runs offline. No model provider or API key is used."),
+        actionButton("preview_factorial", "Review the synthetic study")),
       actionButton("run", "Run forecast"),
       tags$p(textOutput("status"))
     ),
     mainPanel(
       conditionalPanel("input.workflow === 'practice'",
         tags$p("Try a three-condition study with images. With historical data, the example fits on synthetic responses from three earlier projects: between, within and mixed. No provider or API key is used.")),
+      conditionalPanel("input.workflow === 'factorial'",
+        h3("A planned study of municipal proposals"),
+        tags$p("Adults aged 18 to 85 living in Sweden would be assigned to one of six groups: two message frames crossed with three sources."),
+        tags$p("Each person would rate four proposals, shown one at a time in one of four equally likely orders."),
+        tags$dl(tags$dt("Message frame"), tags$dd("Plain or benefits-focused"),
+                tags$dt("Source"), tags$dd("Council, independent experts or residents' association"),
+                tags$dt("Proposal"), tags$dd("Park, bus routes, cycle paths or street trees")),
+        tags$p("Outcome: average support, reverse-scored worry and acceptability (1 to 5 per question). At least two answers are required."),
+        tableOutput("factorial_orders"),
+        conditionalPanel("input.calibration === 'with'",
+          tags$p("The calibration uses synthetic responses from three separate earlier projects."))),
       conditionalPanel("input.workflow === 'own'",
         h3("New study"),
         study_builder_ui("new"),
@@ -42,12 +58,13 @@ ui <- fluidPage(
           uiOutput("history_projects"))),
       uiOutput("review"),
       h3("Forecast"),
-      tableOutput("conditions"), tableOutput("contrasts"), tableOutput("fit"),
-      imageOutput("figure", height = "auto"),
+      tableOutput("contrasts"), tableOutput("fit"), tableOutput("conditions"),
       uiOutput("downloads"),
       uiOutput("evaluation"),
+      conditionalPanel("input.workflow === 'factorial'", uiOutput("factorial_evaluation")),
       textOutput("evaluation_status"),
-      tableOutput("scores")
+      tableOutput("scores"),
+      imageOutput("figure", height = "auto")
     )
   )
 )
@@ -82,6 +99,21 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() unlink(preview_directory, recursive = TRUE))
   template <- reactiveVal(NULL)
   completed <- reactiveVal(NULL)
+  factorial_plan <- reactiveVal(NULL)
+  output$factorial_orders <- renderTable(factorial_orders())
+  previous_workflow <- reactiveVal(NULL)
+  observeEvent(list(input$workflow, input$calibration), {
+    if (identical(input$workflow, "factorial") || identical(previous_workflow(), "factorial")) {
+      factorial_plan(NULL)
+      completed(NULL)
+      result(NULL)
+      template(NULL)
+      scores(NULL)
+      evaluation_status("")
+      status("Ready.")
+    }
+    previous_workflow(input$workflow)
+  }, ignoreInit = TRUE)
   scores <- reactiveVal(NULL)
   evaluation_status <- reactiveVal("")
   evaluation_import <- survey_import_server("target_survey")
@@ -224,23 +256,42 @@ server <- function(input, output, session) {
     }), names(args$history))
     args
   }
-  show_run <- function(run, synthetic = FALSE) {
+  show_run <- function(run, synthetic = FALSE, factorial = FALSE) {
     values <- forecast_results(run, show_plot = FALSE)
-    template(if (synthetic) file.path(dirname(run), "edit_my_study.R") else NULL)
+    template(if (synthetic && !factorial) file.path(dirname(run), "edit_my_study.R") else NULL)
     scores(NULL)
     evaluation_status("")
     result(values)
-    completed(list(path = run, synthetic = synthetic))
-    status(paste("Saved in", run))
+    completed(list(path = run, synthetic = synthetic, factorial = factorial))
+    status(paste(if (factorial) "Synthetic forecast saved in" else "Saved in", run))
   }
+  observeEvent(input$preview_factorial, {
+    tryCatch({
+      folder <- tempfile("factorial-", tmpdir = "work")
+      dir.create(folder, recursive = TRUE)
+      args <- factorial_example_args(input$calibration, file.path(folder, "history"))
+      n <- do.call(run_study, args)
+      factorial_plan(list(args = args, n = n, output = file.path(folder, "run")))
+      status(paste(n, "synthetic requests planned across the presentations. No external calls."))
+    }, error = function(e) status(conditionMessage(e)))
+  })
+  active_review <- reactive({
+    if (identical(input$workflow, "factorial")) {
+      plan <- factorial_plan()
+      req(plan, identical(plan$args$calibration, input$calibration))
+      return(plan$args)
+    }
+    req(identical(input$workflow, "own"), prepared())
+    prepared()$args
+  })
   output$review <- renderUI({
-    req(prepared(), input$workflow == "own")
-    entries <- review_presentations(prepared()$args)
+    args <- active_review()
+    entries <- review_presentations(args)
     choices <- vapply(entries, function(entry) {
       paste(entry$project, entry$id, entry$order, sep = " / ")
     }, "")
-    tagList(h3("Review before sending"),
-            if (length(prepared()$args$history)) tagList(
+    tagList(h3(if (input$workflow == "factorial") "Review the synthetic study" else "Review before sending"),
+            if (length(args$history)) tagList(
               h4("Imported historical ratings"),
               helpText("Check usable ratings and excluded rows per target. A blank means exclusions are unknown (for example, for pre-tabulated counts)."),
               tableOutput("history_review")),
@@ -252,12 +303,11 @@ server <- function(input, output, session) {
             uiOutput("request_review"))
   })
   output$history_review <- renderTable({
-    req(prepared())
-    review_history(prepared()$args$history)
+    review_history(active_review()$history)
   })
   output$request_review <- renderUI({
-    req(prepared(), input$review_entry, input$review_kind)
-    args <- prepared()$args
+    req(input$review_entry, input$review_kind)
+    args <- active_review()
     entry <- review_presentations(args)[[as.integer(input$review_entry)]]
     parts <- review_request(entry, args$provider, as.integer(input$review_kind))
     tagList(
@@ -337,6 +387,12 @@ server <- function(input, output, session) {
       run <- withProgress(message = "Running forecast", value = 0.5, {
         if (input$workflow == "practice") {
           run_practice(input$calibration)
+        } else if (input$workflow == "factorial") {
+          plan <- factorial_plan()
+          if (is.null(plan) || !identical(plan$args$calibration, input$calibration)) {
+            stop("Review the synthetic study in this calibration mode first.")
+          }
+          run_factorial_example(plan$args, plan$output)
         } else {
           args <- run_arguments()
           current <- prepared()
@@ -344,8 +400,24 @@ server <- function(input, output, session) {
           execute_checked(current)
         }
       })
-      show_run(run, synthetic = input$workflow == "practice")
+      show_run(run, synthetic = input$workflow %in% c("practice", "factorial"),
+               factorial = input$workflow == "factorial")
     }, error = function(e) status(conditionMessage(e)))
+  })
+  output$factorial_evaluation <- renderUI({
+    req(completed(), isTRUE(completed()$factorial))
+    tagList(h3("Evaluate the synthetic forecast"),
+            helpText("This generates new synthetic questionnaire responses and compares them with the saved forecast."),
+            actionButton("evaluate_factorial", "Evaluate with held-out synthetic responses"))
+  })
+  observeEvent(input$evaluate_factorial, {
+    tryCatch({
+      req(completed(), isTRUE(completed()$factorial))
+      evaluation <- evaluate_factorial_example(completed()$path)
+      scores(evaluation$summary)
+      evaluation_status(paste(evaluation$excluded, "participant-proposal scores excluded.",
+                              "The saved forecast was not refitted."))
+    }, error = function(e) evaluation_status(conditionMessage(e)))
   })
   observeEvent(input$open_saved, {
     tryCatch({

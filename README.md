@@ -11,6 +11,8 @@ The with-data procedure fits on relevant human responses and matching forecasts 
 
 ## Try it without an API key
 
+Follow the [illustrated Shiny app walkthrough](docs/Shiny_app_walkthrough.md) to run a synthetic 2 × 3 × 4 mixed design with and without historical responses. The example includes counterbalanced order, an image, a composite outcome and a held-out evaluation.
+
 Open the RStudio project from the downloaded ZIP. Install the packages once, then choose the R example or the local app:
 
 ```r
