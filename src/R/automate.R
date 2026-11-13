@@ -3,6 +3,7 @@ source("src/R/prompts.R")
 source("src/R/templates.R")
 source("src/R/forecast.R")
 source("src/R/providers.R")
+source("src/R/design.R")
 
 study_spec <- function(study, provider) {
   if (!is.list(study) || !is.list(study$conditions)) stop("Define a study and its named conditions.")
@@ -24,7 +25,8 @@ study_spec <- function(study, provider) {
   check_text(study$population, "population")
   check_text(study$question, "rating question")
   check_text(anchors, "scale labels", empty = TRUE)
-  checksums <- vapply(study$conditions, function(x) {
+  check_material <- function(x) {
+    if (!is.list(x)) stop("Define materials as list(text = ..., image = NULL).")
     check_text(x$text, "condition materials", empty = !is.null(x$image))
     if (is.null(x$image)) return("")
     if (!is.character(x$image) || length(x$image) != 1L || !file.exists(x$image) ||
@@ -32,7 +34,30 @@ study_spec <- function(study, provider) {
       stop("Use an existing PNG or JPEG image, or NULL for a text-only condition.")
     }
     unname(tools::md5sum(x$image))
-  }, "")
+  }
+  checksums <- lapply(study$conditions, function(x) {
+    if (!is.list(x)) stop("Each condition must be a list.")
+    if (!is.null(x$question)) check_text(x$question, "item rating question")
+    if (is.null(x$presentations)) return(check_material(x))
+    if (!is.null(x$text) || !is.null(x$image) || !is.list(x$presentations)) {
+      stop("Use either text and image or a list of presentations for each condition.")
+    }
+    design_ids(names(x$presentations), "presentations")
+    hashes <- vapply(x$presentations, check_material, "")
+    weights <- vapply(x$presentations, function(y) {
+      w <- y$weight
+      if (!is.numeric(w) || length(w) != 1L || !is.finite(w) || w <= 0) {
+        stop("Give each presentation a positive weight.")
+      }
+      w
+    }, 0.0)
+    if (!is.finite(sum(weights))) stop("Presentation weights have an invalid sum.")
+    hashes
+  })
+  # Preserve the stored plan structure for studies using the original single presentation format.
+  if (all(vapply(study$conditions, function(x) is.null(x$presentations), TRUE))) {
+    checksums <- vapply(checksums, identity, "")
+  }
   c <- study$contrasts
   if (!is.null(c)) {
     if (!is.data.frame(c) || !identical(names(c), c("contrast", "condition", "coefficient", "weight")) ||
@@ -89,15 +114,14 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
   if (!is.null(study$contrasts)) {
     write.csv(study$contrasts, file.path(inputs, "contrasts.csv"), row.names = FALSE)
   }
-  for (id in spec$ids) {
-    condition <- study$conditions[[id]]
-    packet <- file.path(root, "prompts", id)
+  collect_presentation <- function(id, slot_id, materials, question, image_md5) {
+    packet <- file.path(root, "prompts", slot_id)
     # Use the exact first-run prompts on resume.
     if (!dir.exists(packet)) {
       dir.create(dirname(packet), recursive = TRUE, showWarnings = FALSE)
       staging <- tempfile("packet-", tmpdir = dirname(packet))
-      make_forecast_prompts(staging, study$population, condition$text, study$question,
-                            study$ratings, spec$anchors, condition$image)
+      make_forecast_prompts(staging, study$population, materials$text, question,
+                            study$ratings, spec$anchors, materials$image)
       saved <- sort(list.files(staging, pattern = "^[0-9].*[.]txt$", full.names = TRUE))
       saveRDS(unname(tools::md5sum(saved)), file.path(staging, "prompt_checksums.rds"))
       if (!file.rename(staging, packet)) stop("Could not save the prompts for ", id, ".")
@@ -106,14 +130,14 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
     if (!identical(unname(tools::md5sum(saved)), readRDS(file.path(packet, "prompt_checksums.rds")))) {
       stop("The saved prompts for ", id, " have changed. Restore them or use a new output directory.")
     }
-    image_path <- if (is.null(condition$image)) NULL else {
-      file.path(packet, paste0("vignette.", tolower(tools::file_ext(condition$image))))
+    image_path <- if (is.null(materials$image)) NULL else {
+      file.path(packet, paste0("vignette.", tolower(tools::file_ext(materials$image))))
     }
-    if (!is.null(image_path) && !identical(unname(tools::md5sum(image_path)), spec$images_md5[[id]])) {
+    if (!is.null(image_path) && !identical(unname(tools::md5sum(image_path)), image_md5)) {
       stop("The saved vignette for ", id, " differs from the study plan.")
     }
     attachment <- forecast_image(image_path)
-    responses <- file.path(root, "responses", id)
+    responses <- file.path(root, "responses", slot_id)
     dir.create(responses, recursive = TRUE, showWarnings = FALSE)
     files <- c(D.A = "01_D.A", G.A = "02_G.A", D.R = "03_D.R", G.R = "04_G.R",
                D.P = "05_D.P", G.P = "06_G.P", moments = "07_mean_SD")
@@ -128,7 +152,7 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
       if (!is.null(repetition)) slot <- paste0(slot, "_", sprintf("%03d", repetition))
       read_request(responses, slot, request, provider, kind, study$ratings, key, transport)
     }
-    message("Collecting forecasts for ", id, ".")
+    message("Collecting forecasts for ", slot_id, ".")
     d_a <- one("D.A", "decision")
     g_a <- vapply(seq_len(repetitions), function(i) one("G.A", "rating", i), 0.0)
     d_r <- one("D.R", "decision")
@@ -136,7 +160,30 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
     d_p <- one("D.P", "decision")
     g_p <- one("G.P", "percentages")
     moments <- one("moments", "moments")
-    save_model_outputs(inputs, id, d_a, g_a, d_r, g_r, d_p, g_p, moments[1], moments[2])
+    model_output_tables(study$ratings, id, d_a, g_a, d_r, g_r, d_p, g_p, moments[1], moments[2])
+  }
+  tables <- lapply(spec$ids, function(id) {
+    condition <- study$conditions[[id]]
+    question <- if (is.null(condition$question)) study$question else condition$question
+    checksums <- spec$images_md5[[id]]
+    variants <- condition$presentations
+    if (is.null(variants)) return(collect_presentation(id, id, condition, question, checksums))
+
+    pieces <- lapply(names(variants), function(order) {
+      collect_presentation(id, file.path(id, order), variants[[order]], question, checksums[[order]])
+    })
+    weights <- vapply(variants, function(x) x$weight, 0.0)
+    weights <- weights / sum(weights)
+    # Mix distributions by assignment probability. Keep one target, not one target per order.
+    direct <- pieces[[1]]$direct
+    direct$probability <- Reduce(`+`, Map(function(piece, w) piece$direct$probability * w, pieces, weights))
+    # load_design() reconstructs each presentation before mixing the two reconstructed sources.
+    moments <- do.call(rbind, Map(function(piece, w) transform(piece$moments, weight = w), pieces, weights))
+    list(direct = direct, moments = moments)
+  })
+  for (name in c("direct", "moments")) {
+    rows <- do.call(rbind, lapply(tables, `[[`, name))
+    write.csv(rows, file.path(inputs, paste0(name, ".csv")), row.names = FALSE)
   }
   inputs
 }
@@ -225,10 +272,16 @@ run_study <- function(study, provider = c("ollama", "openai"),
   conditions <- length(target$ids) + sum(vapply(historical, function(project) {
     length(project$spec$ids)
   }, 0L))
-  n <- (6 + participant_repeats) * conditions
+  count_presentations <- function(spec) {
+    sum(vapply(spec$study$conditions, function(x) max(1L, length(x$presentations)), 0L))
+  }
+  presentations <- count_presentations(target) + sum(vapply(historical, function(project) {
+    count_presentations(project$spec)
+  }, 0L))
+  n <- (6 + participant_repeats) * presentations
   message("Planned model requests: ", n, " across ", conditions,
-          " conditions. ", 3 * conditions, " decision and ",
-          (3 + participant_repeats) * conditions, " generative.")
+          " targets and ", presentations, " presentations. ", 3 * presentations, " decision and ",
+          (3 + participant_repeats) * presentations, " generative.")
   if (!isTRUE(execute)) return(invisible(n))
   if (!requireNamespace("curl", quietly = TRUE) || !requireNamespace("jsonlite", quietly = TRUE)) {
     stop("Install the R packages curl and jsonlite first.")

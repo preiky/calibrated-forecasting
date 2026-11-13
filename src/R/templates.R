@@ -52,19 +52,9 @@ make_counts_template <- function(path, conditions, ratings) {
   invisible(path)
 }
 
-# Enter one condition's model outputs. Direct vectors follow the rating order in the template.
-save_model_outputs <- function(directory, condition, D.A, G.A, D.R, G.R,
-                               D.P, G.P, forecast_mean, forecast_sd) {
-  direct_path <- file.path(directory, "direct.csv")
-  moments_path <- file.path(directory, "moments.csv")
-  direct <- read.csv(direct_path, colClasses = c("character", "character", "numeric", "numeric"))
-  moments <- read.csv(moments_path, colClasses = c("character", "numeric", "numeric", "numeric"))
-  rows <- which(direct$condition == condition)
-  moment_row <- which(moments$condition == condition)
-  if (!length(rows) || length(moment_row) != 1L) {
-    stop("Use an exact condition ID from the templates and one moments row per condition.")
-  }
-  ratings <- sort(unique(direct$rating[rows]))
+# Turn a complete set of model responses into aligned probability and moment rows.
+model_output_tables <- function(ratings, condition, D.A, G.A, D.R, G.R, D.P, G.P,
+                                forecast_mean, forecast_sd) {
   normalize <- function(x, label, upper) {
     if (!is.numeric(x) || length(x) != length(ratings) || any(!is.finite(x)) ||
         any(x < 0 | x > upper) || sum(x) <= 0) {
@@ -98,12 +88,33 @@ save_model_outputs <- function(directory, condition, D.A, G.A, D.R, G.R,
                   G.A = tabulate(match(G.A, ratings), nbins = length(ratings)) / length(G.A),
                   D.R = normalize(D.R, "D.R", 1), G.R = normalize(G.R, "G.R", 100),
                   D.P = normalize(D.P, "D.P", 1), G.P = normalize(G.P, "G.P", 100))
-  for (source in names(vectors)) {
+  list(direct = data.frame(condition = condition, source = rep(names(vectors), each = length(ratings)),
+                           rating = ratings, probability = unlist(vectors, use.names = FALSE)),
+       moments = data.frame(condition = condition, mean = forecast_mean, sd = forecast_sd, weight = 1))
+}
+
+# Enter one condition's model outputs. Direct vectors follow the rating order in the template.
+save_model_outputs <- function(directory, condition, D.A, G.A, D.R, G.R,
+                               D.P, G.P, forecast_mean, forecast_sd) {
+  direct_path <- file.path(directory, "direct.csv")
+  moments_path <- file.path(directory, "moments.csv")
+  direct <- read.csv(direct_path, colClasses = c("character", "character", "numeric", "numeric"))
+  moments <- read.csv(moments_path, colClasses = c("character", "numeric", "numeric", "numeric"))
+  rows <- which(direct$condition == condition)
+  moment_row <- which(moments$condition == condition)
+  if (!length(rows) || length(moment_row) != 1L) {
+    stop("Use an exact condition ID from the templates and one moments row per condition.")
+  }
+  ratings <- sort(unique(direct$rating[rows]))
+  tables <- model_output_tables(ratings, condition, D.A, G.A, D.R, G.R, D.P, G.P,
+                               forecast_mean, forecast_sd)
+  for (source in unique(tables$direct$source)) {
     selected <- rows[direct$source[rows] == source]
     if (length(selected) != length(ratings) || !setequal(direct$rating[selected], ratings)) {
       stop("Missing or duplicated rating in the ", source, " template for ", condition, ".")
     }
-    direct$probability[selected] <- vectors[[source]][match(direct$rating[selected], ratings)]
+    p <- tables$direct$probability[tables$direct$source == source]
+    direct$probability[selected] <- p[match(direct$rating[selected], ratings)]
   }
   moments$mean[moment_row] <- forecast_mean
   moments$sd[moment_row] <- forecast_sd
