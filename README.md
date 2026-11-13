@@ -16,7 +16,7 @@ Open the RStudio project from the downloaded ZIP. Install the packages once, the
 ```r
 install.packages(c("curl", "jsonlite", "shiny"))
 source("practice.R")   # Run the example and open the figure.
-# Or run this instead to choose the method in the browser:
+# Or run this instead to open the app in the RStudio Viewer:
 source("start_app.R")
 ```
 
@@ -31,7 +31,7 @@ Under **Design**, choose between, crossed between, within, mixed, or custom pres
 
 Under **Planned comparisons**, select a reference, compare the averages of two sets of targets, or enter named coefficients for a planned contrast or interaction. The displayed target IDs are also the codes to match in survey imports. The app forecasts marginal distributions, not within-person covariance.
 
-Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app is local; no public hosting is required.
+Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app opens in the RStudio Viewer.
 
 The [Shinylive browser version](docs/Browser_demo.md) can be exported to a static HTTPS site for demos and calibration of existing forecasts. A hosted copy does not need a local Shiny port.
 
