@@ -285,7 +285,8 @@ run_study <- function(study, provider = c("ollama", "openai"),
           " targets and ", presentations, " presentations. ", 3 * presentations, " decision and ",
           (3 + participant_repeats) * presentations, " generative.")
   if (!isTRUE(execute)) return(invisible(n))
-  if (!requireNamespace("curl", quietly = TRUE) || !requireNamespace("jsonlite", quietly = TRUE)) {
+  if (!requireNamespace("jsonlite", quietly = TRUE) ||
+      (identical(transport, forecast_http) && !requireNamespace("curl", quietly = TRUE))) {
     stop("Install the R packages curl and jsonlite first.")
   }
 

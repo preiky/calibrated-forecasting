@@ -24,6 +24,8 @@ The examples run both calibration procedures on synthetic inputs. With human dat
 
 The local app runs both examples and accepts study text, images and contrasts for a real forecast with Ollama or OpenAI. For with-data runs in the app, supply prepared historical run folders and counts. Use the R template for custom order schedules, interactions and generating missing historical forecasts. The app opens in your browser and uses a loopback connection on your own computer. It is not a hosted service.
 
+The [Shinylive browser version](docs/Browser_demo.md) can be exported to a static HTTPS site for demos and calibration of existing forecasts. A hosted copy does not need a local Shiny port.
+
 ## Run a forecast for your study
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
