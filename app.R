@@ -1,5 +1,6 @@
 library(shiny)
 source("src/R/practice.R")
+source("src/R/app_import.R")
 
 ui <- fluidPage(
   titlePanel("Calibrated forecasting"),
@@ -14,15 +15,16 @@ ui <- fluidPage(
         selectInput("provider", "Model family", c("Open models (Ollama)" = "ollama",
                                                 "Proprietary models (OpenAI)" = "openai")),
         helpText("Start Ollama first, or set your OpenAI key in R before opening the app."),
+        textInput("project_id", "Project ID", placeholder = "e.g. hiring_study"),
         textInput("population", "Target population"),
         textInput("question", "Rating question"),
         textInput("scale", "Allowed ratings (e.g. 1:5 or 0, 25, 50, 75, 100)", "1:5"),
         textInput("anchors", "Scale labels"),
         numericInput("repeats", "Participant repetitions per target", 20, min = 1, max = 10000),
         conditionalPanel("input.calibration === 'with'",
-          textAreaInput("history", "Earlier projects: project ID, run folder, counts CSV (one per line)",
-                        placeholder = "earlier_a,work/earlier_a,work/earlier_a/target_counts.csv"),
-          helpText("Use saved run folders from the same model family. See the guide to prepare them.")),
+          numericInput("history_n", "Number of earlier projects", 1, min = 1, max = 20),
+          uiOutput("history_projects"),
+          helpText("Use a saved forecast run from the same model family for each earlier project. To create one in this app, forecast the earlier study separately and save its run folder.")),
         actionButton("preview", "Check inputs and request count")
       ),
       actionButton("run", "Run forecast"),
@@ -41,7 +43,10 @@ ui <- fluidPage(
       h3("Forecast"),
       tableOutput("conditions"), tableOutput("contrasts"), tableOutput("fit"),
       imageOutput("figure", height = "auto"),
-      uiOutput("downloads")
+      uiOutput("downloads"),
+      uiOutput("evaluation"),
+      textOutput("evaluation_status"),
+      tableOutput("scores")
     )
   )
 )
@@ -65,6 +70,32 @@ server <- function(input, output, session) {
   result <- reactiveVal(NULL)
   approved <- reactiveVal(NULL)
   template <- reactiveVal(NULL)
+  completed <- reactiveVal(NULL)
+  scores <- reactiveVal(NULL)
+  evaluation_status <- reactiveVal("")
+  evaluation_import <- survey_import_server("target_survey")
+  imports <- lapply(seq_len(20), function(i) survey_import_server(paste0("prior", i)))
+  output$history_projects <- renderUI({
+    n <- input$history_n
+    req(length(n) == 1L, is.finite(n), n >= 1, n <= 20, n == floor(n))
+    lapply(seq_len(n), function(i) {
+      tags$details(open = NA,
+        tags$summary(paste("Earlier project", i)),
+        textInput(paste0("prior_id", i), "Project ID", paste0("earlier_", i)),
+        textInput(paste0("prior_run", i), "Saved forecast run folder",
+                  placeholder = "work/forecast-example"),
+        survey_import_ui(paste0("prior", i)))
+    })
+  })
+  output$evaluation <- renderUI({
+    req(completed(), !completed()$synthetic)
+    tagList(h3("Evaluate after collecting responses"),
+            helpText("These responses are compared with the saved forecast. They do not change the calibration."),
+            survey_import_ui("target_survey"),
+            actionButton("evaluate", "Compare observed and forecast responses"))
+  })
+  output$evaluation_status <- renderText(evaluation_status())
+  output$scores <- renderTable(scores(), digits = 3)
   output$status <- renderText(status())
   count <- reactive({
     req(input$n, input$n >= 2, input$n <= 30, input$n == floor(input$n))
@@ -88,10 +119,12 @@ server <- function(input, output, session) {
     updateSelectInput(session, "reference", choices = options,
                       selected = if (length(selected) && selected %in% options) selected else options[1])
   })
-  run_arguments <- reactive({
+  run_arguments <- function() {
     names <- ids()
     design_ids(names, "target IDs")
-    study <- list(project_id = "app_target", population = input$population, question = input$question,
+    project_id <- trimws(input$project_id)
+    design_ids(project_id, "new project ID")
+    study <- list(project_id = project_id, population = input$population, question = input$question,
                   anchors = input$anchors, ratings = app_scale(input$scale))
     study$conditions <- setNames(lapply(seq_along(names), function(i) {
       photo <- input[[paste0("image", i)]]
@@ -111,23 +144,44 @@ server <- function(input, output, session) {
     }
     history <- NULL
     if (input$calibration == "with") {
-      lines <- trimws(strsplit(input$history, "\n", fixed = TRUE)[[1]])
-      if (!any(nzchar(lines))) stop("Enter at least one earlier project.")
-      entries <- lapply(strsplit(lines[nzchar(lines)], ",", fixed = TRUE), trimws)
-      if (any(lengths(entries) != 3L) || any(!nzchar(unlist(entries)))) {
-        stop("Enter project ID, run folder and counts CSV on each line.")
+      n <- input$history_n
+      if (length(n) != 1L || !is.finite(n) || n < 1 || n > 20 || n != floor(n)) {
+        stop("Choose 1 to 20 earlier projects.")
       }
-      history <- setNames(lapply(entries, function(e) history_project(run = e[2], counts = e[3])),
-                          vapply(entries, function(e) e[1], ""))
+      ids <- vapply(seq_len(n), function(i) trimws(input[[paste0("prior_id", i)]]), "")
+      design_ids(ids, "earlier project IDs")
+      history <- setNames(lapply(seq_len(n), function(i) {
+        run <- trimws(input[[paste0("prior_run", i)]])
+        if (!dir.exists(file.path(run, "target", "inputs")) || !nzchar(run)) {
+          stop("Enter the saved forecast run folder for ", ids[i], ".")
+        }
+        if (file.exists(file.path(run, ".synthetic-example"))) {
+          stop("Use a real forecast run for ", ids[i], ", rather than a synthetic example.")
+        }
+        list(run = run, survey = imports[[i]]())
+      }), ids)
     }
     list(study = study, provider = input$provider, calibration = input$calibration,
          participant_repeats = input$repeats, history = history)
-  })
+  }
+  prepare <- function(args, folder) {
+    if (is.null(args$history)) return(args)
+    dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+    args$history <- setNames(lapply(names(args$history), function(id) {
+      entry <- args$history[[id]]
+      counts <- file.path(folder, paste0(id, ".csv"))
+      survey_counts(entry$survey, entry$run, counts)
+      history_project(run = entry$run, counts = counts)
+    }), names(args$history))
+    args
+  }
   observeEvent(input$preview, {
     approved(NULL)
     tryCatch({
       args <- run_arguments()
-      n <- do.call(run_study, args)
+      stage <- tempfile("check-counts-")
+      on.exit(unlink(stage, recursive = TRUE))
+      n <- do.call(run_study, prepare(args, stage))
       approved(args)
       status(paste(n, "model requests planned. Click Run forecast to send them."))
     }, error = function(e) status(conditionMessage(e)))
@@ -136,6 +190,9 @@ server <- function(input, output, session) {
     tryCatch({
       result(NULL)
       template(NULL)
+      completed(NULL)
+      scores(NULL)
+      evaluation_status("")
       run <- withProgress(message = "Running forecast", value = 0.5, {
         if (input$workflow == "practice") {
           run_practice(input$calibration)
@@ -144,14 +201,31 @@ server <- function(input, output, session) {
           if (is.null(approved()) || !identical(args, approved())) stop("Check the current inputs first.")
           dir.create("work", showWarnings = FALSE)
           out <- tempfile("forecast-", tmpdir = "work")
-          do.call(run_study, c(args, list(output = out, execute = TRUE)))
+          stage <- tempfile("history-counts-")
+          on.exit(unlink(stage, recursive = TRUE))
+          do.call(run_study, c(prepare(args, stage), list(output = out, execute = TRUE)))
           out
         }
       })
       result(forecast_results(run, show_plot = FALSE))
       if (input$workflow == "practice") template(file.path(dirname(run), "edit_my_study.R"))
+      completed(list(path = run, synthetic = input$workflow == "practice"))
       status(paste("Saved in", run))
     }, error = function(e) status(conditionMessage(e)))
+  })
+  observeEvent(input$evaluate, {
+    scores(NULL)
+    tryCatch({
+      finished <- completed()
+      if (is.null(finished) || finished$synthetic) stop("Complete a forecast for your study first.")
+      directory <- tempfile("evaluation-", tmpdir = finished$path)
+      dir.create(directory)
+      counts <- file.path(directory, "observed_counts.csv")
+      survey_counts(evaluation_import(), finished$path, counts)
+      results <- evaluate_forecast(finished$path, counts, output = file.path(directory, "scores"))
+      scores(read.csv(file.path(results, "summary.csv")))
+      evaluation_status(paste("Evaluation saved in", results))
+    }, error = function(e) evaluation_status(conditionMessage(e)))
   })
   output$conditions <- renderTable({ req(result()); result()$conditions }, digits = 2)
   output$contrasts <- renderTable({ req(result()); result()$contrasts }, digits = 2)

@@ -22,7 +22,12 @@ source("start_app.R")
 
 The examples run both calibration procedures on synthetic inputs. With human data, the example starts from response exports for three earlier projects (between, within and mixed), each with its own scale. Without human data, it forecasts the three target conditions from synthetic model responses only. Each run writes a figure, tables and an editable R template under `work/`.
 
-The local app runs both examples and accepts study text, images and contrasts for a real forecast with Ollama or OpenAI. For with-data runs in the app, supply prepared historical run folders and counts. Use the R template for custom order schedules, interactions and generating missing historical forecasts. The app opens in your browser and uses a loopback connection on your own computer. It is not a hosted service.
+The local Shiny app collects model responses and calibrates the forecast. Under **Forecast my study**, enter a project ID, the population, the question and response scale, then enter each condition's text or attach an image. Choose a model family and check the planned request count before running.
+
+- **With historical human data:** For each earlier project, point to its saved forecast run and select the survey CSV. Pick the columns that identify the rating and target, or map one rating column per item. Already tabulated counts also work. If you do not have model forecasts for an earlier study, run that study on its own first and reuse the saved run folder.
+- **After the new study:** Under **Evaluate after collecting responses**, select the new study's survey CSV. The app compares the observed responses with the saved forecast without fitting on them.
+
+Use the R study file for custom order schedules and interactions. The app is local; no public hosting is required.
 
 The [Shinylive browser version](docs/Browser_demo.md) can be exported to a static HTTPS site for demos and calibration of existing forecasts. A hosted copy does not need a local Shiny port.
 

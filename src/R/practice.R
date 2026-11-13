@@ -130,6 +130,7 @@ run_practice <- function(calibration = c("without", "with"), output = NULL, stud
               history = history, execute = TRUE, transport = practice_transport)
   }
   with_seed()
+  writeLines("Synthetic practice run", file.path(output, "run", ".synthetic-example"))
   invisible(file.path(output, "run"))
 }
 
