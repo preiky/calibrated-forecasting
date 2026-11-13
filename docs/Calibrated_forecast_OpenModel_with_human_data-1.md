@@ -124,6 +124,28 @@ study$contrasts <- rbind(
 
 For a between-participant study that crosses group instructions with separately assigned items, use `cross_conditions(c(control = "Group instructions", reminder = "Other instructions"), items)` to make the target IDs, then `average_item_contrast()` to average across matched items. The forecast gives marginal distributions and contrasts of their means. For repeated ratings it does not estimate within-person covariance, the SD of paired differences, or paired standardized effects. If your outcome is a participant-level composite, forecast that composite directly using its scoring rule and allowed values.
 
+### Composite outcome: several questions scored together
+
+Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
+
+In the RStudio app, choose **Composite score from several questions** under **Outcome to forecast**. Enter each item ID and its exact question, the common integer response scale, and the scoring rule. Select a sum if all items must be answered and the original measure uses a total. For a mean, set the minimum number of answers; leaving it blank requires all items. The app calculates the allowed score values automatically. In the R script, add this after defining the study and before calling `run_study()`:
+
+```r
+study$question <- "Rate your confidence in the service you were just shown."
+study$anchors <- "1 = Not at all; 5 = Very much"
+study$composite <- composite_score(
+  items = c(trust = "How much do you trust the service?",
+            worry = "How worried are you about using it?",
+            clarity = "How clear is the information?"),
+  scale = 1:5, method = "mean", reverse = "worry", minimum = 2
+)
+study$ratings <- composite_ratings(study$composite)
+```
+
+For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
+
+When importing raw item responses, select **Unscored composite items in separate columns** or **Unscored composite items in separate rows**. The app uses the scoring rule for that dataset; earlier studies can have their own item sets and scoring rules. Data for the planned study can be imported for evaluation after the forecast is saved. See [file layouts and R import examples](Survey_and_run_review.md#composite-scores).
+
 ### Add the earlier projects
 
 Keep the new project entirely out of the historical inputs. For each earlier project, prepare **the eight model forecast sources and the observed rating counts for the same targets**. Use the same model family and forecast procedure as for the new study. A final calibrated figure, a table of means and SDs, or a paper reporting only an effect size cannot replace these inputs.

@@ -31,6 +31,8 @@ Under **Design**, choose between, crossed between, within, mixed, or custom pres
 
 Under **Planned comparisons**, select a reference, compare the averages of two sets of targets, or enter named coefficients for a planned contrast or interaction. The displayed target IDs are also the codes to match in survey imports. The app forecasts marginal distributions, not within-person covariance.
 
+If several questions measure one outcome, choose **Composite score from several questions**. Specify the items, common rating scale, reverse scoring and missing-response rule. The app forecasts the participant-level mean or sum and can apply the same rule when importing [raw questionnaire responses](docs/Survey_and_run_review.md#composite-scores).
+
 Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app opens in the RStudio Viewer. Import UTF-8 survey files with comma, semicolon, or tab separators. Semicolon-separated exports also support decimal commas.
 
 Use [the survey and run guide](docs/Survey_and_run_review.md) to map historical files, preview the model requests and resume an interrupted run. **Open a saved forecast** also lets you load a completed run in a later session for export and evaluation.

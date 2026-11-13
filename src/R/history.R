@@ -92,7 +92,8 @@ response_counts <- function(data, file, study = NULL, run = NULL, rating = "rati
   write.csv(do.call(rbind, rows), file, row.names = FALSE)
   message("Saved ", sum(!missing), " ratings across ", length(ids), " targets to ", file,
           if (any(missing)) paste0(" (", sum(missing), " missing ratings skipped).") else ".")
-  invisible(file)
+  invisible(structure(file, excluded = setNames(
+    tabulate(match(id[missing], ids), nbins = length(ids)), ids)))
 }
 
 # Join separate runs from the same project into one historical input directory.

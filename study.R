@@ -26,6 +26,8 @@ study <- list(
 # For multiple conditions, images or item orders, see section 2
 # in your guide. Paste the chosen block here, before the forecast runs.
 # ordered_conditions() creates one target per item, with presentations for each order.
+# For a questionnaire composite, set study$composite with composite_score()
+# and set study$ratings <- composite_ratings(study$composite). See section 2.
 
 history <- NULL
 # For calibration = "with", supply one entry per separate earlier project.

@@ -205,17 +205,22 @@ server <- function(input, output, session) {
     args$history <- setNames(lapply(names(args$history), function(id) {
       entry <- args$history[[id]]
       if (!is.null(entry$parts)) {
-        paths <- vapply(seq_along(entry$parts), function(i) {
+        paths <- lapply(seq_along(entry$parts), function(i) {
           part <- entry$parts[[i]]
           survey_counts(part$survey, part$run, file.path(folder, paste0(id, "_part_", i, ".csv")))
-        }, "")
-        return(combine_history_runs(vapply(entry$parts, function(x) x$run, ""), paths,
+        })
+        combined <- combine_history_runs(vapply(entry$parts, function(x) x$run, ""),
+                                    vapply(paths, as.character, ""),
                                     file.path(folder, id),
-                                    vapply(entry$parts, function(x) x$weight, 0.0)))
+                                    vapply(entry$parts, function(x) x$weight, 0.0))
+        combined$excluded <- unlist(lapply(paths, attr, which = "excluded"))
+        return(combined)
       }
       counts <- file.path(folder, paste0(id, ".csv"))
-      survey_counts(entry$survey, entry$run, counts, study = entry$study)
-      history_project(run = entry$run, study = entry$study, counts = counts)
+      imported <- survey_counts(entry$survey, entry$run, counts, study = entry$study)
+      project <- history_project(run = entry$run, study = entry$study, counts = counts)
+      project$excluded <- attr(imported, "excluded")
+      project
     }), names(args$history))
     args
   }
@@ -237,7 +242,7 @@ server <- function(input, output, session) {
     tagList(h3("Review before sending"),
             if (length(prepared()$args$history)) tagList(
               h4("Imported historical ratings"),
-              helpText("Check the number of usable ratings per target. Historical designs and scales may differ."),
+              helpText("Check usable ratings and excluded rows per target. A blank means exclusions are unknown (for example, for pre-tabulated counts)."),
               tableOutput("history_review")),
             selectInput("review_entry", "Study, target and presentation",
                         setNames(seq_along(choices), choices)),
@@ -360,10 +365,13 @@ server <- function(input, output, session) {
       directory <- tempfile("evaluation-", tmpdir = finished$path)
       dir.create(directory)
       counts <- file.path(directory, "observed_counts.csv")
-      survey_counts(evaluation_import(), finished$path, counts)
+      imported <- survey_counts(evaluation_import(), finished$path, counts)
       results <- evaluate_forecast(finished$path, counts, output = file.path(directory, "scores"))
       scores(read.csv(file.path(results, "summary.csv")))
-      evaluation_status(paste("Evaluation saved in", results))
+      excluded <- attr(imported, "excluded")
+      evaluation_status(paste0("Evaluation saved in ", results, ".",
+        if (length(excluded)) paste0(" Excluded responses by target: ",
+          paste(paste(names(excluded), excluded, sep = ": "), collapse = ", "), ".")))
     }, error = function(e) evaluation_status(conditionMessage(e)))
   })
   output$conditions <- renderTable({ req(result()); result()$conditions }, digits = 2)

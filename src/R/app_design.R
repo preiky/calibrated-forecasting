@@ -1,6 +1,16 @@
 # Study builder shared by the target and every historical study.
 app_text <- function(x) if (is.null(x)) "" else trimws(x)
 app_optional <- function(x) if (nzchar(app_text(x))) app_text(x) else NULL
+app_named_lines <- function(text, example) {
+  lines <- trimws(strsplit(app_text(text), "\n", fixed = TRUE)[[1]])
+  lines <- lines[nzchar(lines)]
+  if (!length(lines) || any(!grepl(":", lines, fixed = TRUE))) stop("Use one entry per line, e.g. ", example, ".")
+  out <- setNames(trimws(sub("^[^:]*:", "", lines)), trimws(sub(":.*$", "", lines)))
+  if (any(!nzchar(names(out))) || any(!nzchar(out)) || anyDuplicated(names(out))) {
+    stop("Give each entry a unique ID and a value.")
+  }
+  out
+}
 app_size <- function(x, max, label, min = 1L) {
   if (length(x) != 1L || !is.finite(x) || x != floor(x) || x < min || x > max) {
     stop("Enter ", min, " to ", max, " for ", label, ".")
@@ -33,9 +43,22 @@ study_builder_ui <- function(id, prefix = "") {
   ns <- NS(id)
   tagList(
     textInput(ns("population"), "Target population"),
-    textInput(ns("question"), "Rating question"),
-    textInput(ns("scale"), "Allowed ratings", "1:5"),
-    textInput(ns("anchors"), "Scale labels"),
+    selectInput(ns("outcome"), "Outcome to forecast",
+      c("Single rating" = "single", "Composite score from several questions" = "composite")),
+    textInput(ns("question"), "Rating question or composite instructions"),
+    conditionalPanel(sprintf("input['%s'] !== 'composite'", ns("outcome")),
+      textInput(ns("scale"), "Allowed ratings", "1:5")),
+    conditionalPanel(sprintf("input['%s'] === 'composite'", ns("outcome")),
+      helpText("These are questions combined into one score, separate from the conditions or stimuli shown below."),
+      textAreaInput(ns("components"), "Item ID and exact question, one per line",
+        placeholder = "trust: How much would you trust this service?\nworry: How worried would you be about using it?", rows = 5),
+      textInput(ns("component_scale"), "Common item rating scale", "1:5"),
+      selectInput(ns("scoring"), "Scoring rule", c("Mean of answered items" = "mean", "Sum of all items" = "sum")),
+      textInput(ns("reverse"), "Reverse-scored item IDs (optional, comma-separated)", placeholder = "worry"),
+      conditionalPanel(sprintf("input['%s'] === 'mean'", ns("scoring")),
+        textInput(ns("minimum"), "Minimum items answered (blank requires all)")),
+      textOutput(ns("score_support"))),
+    textInput(ns("anchors"), "Scale labels (for the individual items when using a composite)"),
     selectInput(ns("design"), "Design", c("Between: enter each condition" = "between",
       "Between: cross groups with items" = "crossed", "Within participants" = "within",
       "Mixed: groups by items" = "mixed", "Custom: enter each target and its presentations" = "custom")),
@@ -67,6 +90,21 @@ study_builder_server <- function(id, project_id) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     value <- function(key, i) input[[paste0(key, i)]]
+    scoring <- reactive({
+      if (!identical(input$outcome, "composite")) return(NULL)
+      items <- app_named_lines(input$components, "trust: How much would you trust this service?")
+      reversed <- app_optional(input$reverse)
+      reverse <- if (is.null(reversed)) character() else trimws(strsplit(reversed, ",", fixed = TRUE)[[1]])
+      minimum <- app_optional(input$minimum)
+      minimum <- if (is.null(minimum) || identical(input$scoring, "sum")) length(items) else
+        suppressWarnings(as.numeric(minimum))
+      composite_score(items, app_scale(input$component_scale), input$scoring, reverse, minimum)
+    })
+    output$score_support <- renderText({
+      req(identical(input$outcome, "composite"))
+      x <- composite_ratings(scoring())
+      paste0("Forecast score: ", length(x), " possible values from ", min(x), " to ", max(x), ".")
+    })
     count <- reactive(app_size(input$n, 40L, "conditions or items"))
     grouped <- reactive(input$design %in% c("crossed", "mixed"))
     ordered <- reactive(input$design %in% c("within", "mixed") && identical(input$exposure, "ordered"))
@@ -251,10 +289,12 @@ study_builder_server <- function(id, project_id) {
         intros <- vapply(seq_len(groups_n()), function(i) app_text(value("intro", i)), "")
         conditions <- cross_conditions(setNames(intros, group_ids()), items)
       }
+      score <- scoring()
       study <- list(project_id = project_id(), population = app_text(input$population),
                     question = app_text(input$question), anchors = app_text(input$anchors),
-                    ratings = app_scale(input$scale), conditions = conditions,
+                    ratings = if (is.null(score)) app_scale(input$scale) else composite_ratings(score), conditions = conditions,
                     contrasts = contrasts(names(conditions)))
+      if (!is.null(score)) study$composite <- score
       if (!all(study$contrasts$condition %in% names(conditions))) stop("Use existing target IDs in the contrasts.")
       study
     })

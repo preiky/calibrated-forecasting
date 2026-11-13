@@ -100,7 +100,7 @@ practice_transport <- function(url, body, key) {
     } else {
       v <- list(mean = center, sd = .19 * span)
     }
-    out <- list(done = TRUE, message = list(content = as.character(jsonlite::toJSON(v, auto_unbox = TRUE))))
+    out <- list(done = TRUE, message = list(content = as.character(jsonlite::toJSON(v, auto_unbox = TRUE, digits = NA))))
   }
   as.character(jsonlite::toJSON(out, auto_unbox = TRUE, digits = 12))
 }

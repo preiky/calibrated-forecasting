@@ -6,11 +6,18 @@ source("src/R/providers.R")
 source("src/R/design.R")
 source("src/R/workflow.R")
 source("src/R/history.R")
+source("src/R/composite.R")
 
 study_spec <- function(study, provider) {
   if (!is.list(study) || !is.list(study$conditions)) stop("Define a study and its named conditions.")
   ids <- names(study$conditions)
   ratings <- study$ratings
+  if (!is.null(study$composite)) {
+    scoring <- do.call(composite_score, study$composite)
+    if (!identical(as.numeric(ratings), as.numeric(composite_ratings(scoring)))) {
+      stop("Set ratings to composite_ratings(study$composite).")
+    }
+  }
   validate_scale(ids, ratings)
   if (any(diff(ratings) <= 0)) stop("List the ratings in ascending order.")
   if (provider == "openai" && length(ratings) > 255L) stop("OpenAI Decisions supports at most 255 choices.")
@@ -130,7 +137,7 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
       dir.create(dirname(packet), recursive = TRUE, showWarnings = FALSE)
       staging <- tempfile("packet-", tmpdir = dirname(packet))
       make_forecast_prompts(staging, study$population, materials$text, question,
-                            study$ratings, spec$anchors, materials$image)
+                            study$ratings, study_anchors(study, composite = TRUE), materials$image)
       saved <- sort(list.files(staging, pattern = "^[0-9].*[.]txt$", full.names = TRUE))
       saveRDS(unname(tools::md5sum(saved)), file.path(staging, "prompt_checksums.rds"))
       if (!file.rename(staging, packet)) stop("Could not save the prompts for ", id, ".")
@@ -173,7 +180,7 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
   }
   tables <- lapply(spec$ids, function(id) {
     condition <- study$conditions[[id]]
-    question <- if (is.null(condition$question)) study$question else condition$question
+    question <- study_question(study, condition)
     checksums <- spec$images_md5[[id]]
     variants <- condition$presentations
     if (is.null(variants)) return(collect_presentation(id, id, condition, question, checksums))

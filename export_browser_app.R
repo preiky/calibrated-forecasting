@@ -7,7 +7,7 @@ stage <- tempfile("forecast-app-")
 dir.create(stage)
 dir.create(file.path(stage, "src", "R"), recursive = TRUE)
 dir.create(file.path(stage, "docs", "assets"), recursive = TRUE)
-files <- c("automate", "calibration", "design", "forecast", "history", "plot", "practice",
+files <- c("automate", "calibration", "composite", "design", "forecast", "history", "plot", "practice",
            "prompts", "providers", "templates", "workflow")
 scripts <- file.path("src", "R", paste0(files, ".R"))
 cards <- file.path("docs", "assets", c("no-university-degree.png", "university-degree.png"))

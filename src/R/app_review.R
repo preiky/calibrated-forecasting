@@ -10,7 +10,7 @@ review_presentations <- function(args) {
       variants <- if (is.null(condition$presentations)) list(default = condition) else condition$presentations
       for (order in names(variants)) {
         entries[[length(entries) + 1L]] <- list(project = project, id = id, order = order,
-          study = study, question = if (is.null(condition$question)) study$question else condition$question,
+          study = study, question = study_question(study, condition),
           materials = variants[[order]])
       }
     }
@@ -24,7 +24,7 @@ review_request <- function(entry, provider, index) {
   study <- entry$study
   material <- entry$materials
   make_forecast_prompts(folder, study$population, material$text, entry$question,
-                        study$ratings, study$anchors, material$image)
+                        study$ratings, study_anchors(study, composite = TRUE), material$image)
   files <- sort(list.files(folder, pattern = "^[0-9].*[.]txt$", full.names = TRUE))
   kinds <- c("decision", "rating", "decision", "percentages", "decision", "percentages", "moments")
   kind <- kinds[index]
@@ -48,7 +48,9 @@ review_history <- function(history) {
     entry <- history[[id]]
     counts <- read_table(entry$counts, c("condition", "rating", "count"), "condition")
     totals <- aggregate(count ~ condition, counts, sum)
+    excluded <- entry$excluded
     data.frame(project = id, target = totals$condition, ratings = totals$count,
+               excluded = if (length(excluded)) unname(excluded[totals$condition]) else NA_integer_,
                distinct_ratings = vapply(totals$condition, function(condition) {
                  sum(counts$condition == condition & counts$count > 0)
                }, 0L))

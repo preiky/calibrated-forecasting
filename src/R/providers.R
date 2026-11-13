@@ -42,7 +42,9 @@ provider_request <- function(provider, model, kind, prompt, ratings, image,
                              temperature, max_output_tokens) {
   decision <- kind == "decision"
   keys <- sprintf("rating_%03d", seq_along(ratings))
-  labels <- paste("Rating", format(ratings, trim = TRUE, scientific = FALSE))
+  rating_labels <- format(ratings, trim = TRUE, scientific = FALSE)
+  if (any(as.numeric(rating_labels) != ratings)) rating_labels <- vapply(ratings, as.character, "")
+  labels <- paste("Rating", rating_labels)
   marker <- "[[IMAGE]]"
   placement <- regexpr(marker, prompt, fixed = TRUE)[1]
   if (provider == "openai") {

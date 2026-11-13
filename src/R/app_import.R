@@ -12,11 +12,14 @@ survey_import_ui <- function(id, describe_design = FALSE) {
     selectInput(ns("format"), "File layout",
                 c("One row per rating (long)" = "long",
                   "One row per participant (wide)" = "wide",
+                  "Unscored composite items in separate columns" = "composite_wide",
+                  "Unscored composite items in separate rows" = "composite_long",
                   "Counts already tabulated" = "counts")),
     uiOutput(ns("mapping")),
     conditionalPanel(sprintf("input['%s'] !== 'counts'", ns("format")),
       textInput(ns("prefix"), "Target ID prefix (optional)",
-                placeholder = "Example: use study_a for study_a_control"),
+                placeholder = "Example: use study_a for study_a_control")),
+    conditionalPanel(sprintf("['long','wide'].includes(input['%s'])", ns("format")),
       checkboxInput(ns("skip"), "Skip missing ratings", FALSE))
   )
 }
@@ -33,6 +36,12 @@ survey_import_server <- function(id) {
       if (identical(input$format, "counts")) {
         return(helpText("Counts layout: condition,rating,count. Use one row per target and rating."))
       }
+      if (input$format %in% c("composite_wide", "composite_long")) {
+        return(helpText(
+          if (input$format == "composite_wide") "One row per participant and forecast target; put each questionnaire item in its own column."
+          else "One row per participant, forecast target and questionnaire item. Use the item IDs from the scoring rule.",
+          "Enter raw responses, before reversing any items. For mixed designs, map group first and then the stimulus ID. The app applies this study's saved scoring rule."))
+      }
       text <- if (identical(input$format, "wide")) {
         if (design == "mixed") "One row per participant. Include a group column and one rating column per item."
         else "One row per participant. Map each rating column to the corresponding item ID."
@@ -48,6 +57,12 @@ survey_import_server <- function(id) {
       if (is.null(design)) design <- "auto"
       sample <- if (identical(input$format, "counts")) {
         data.frame(condition = c("control", "control"), rating = c(1, 2), count = c(3, 2))
+      } else if (identical(input$format, "composite_wide")) {
+        data.frame(participant = c("p01", "p01", "p02"), group = c("control", "control", "treatment"),
+                   stimulus = c("park", "transit", "park"), Q1 = c(4, 2, 5), Q2 = c(2, 4, NA))
+      } else if (identical(input$format, "composite_long")) {
+        data.frame(participant = rep(c("p01", "p02"), each = 2), group = rep(c("control", "treatment"), each = 2),
+                   stimulus = "park", item = rep(c("trust", "worry"), 2), rating = c(4, 2, 5, NA))
       } else if (identical(input$format, "wide")) {
         items <- data.frame(item_1 = c(2, 4), item_2 = c(3, 5))
         if (design == "mixed") cbind(group = c("control", "treatment"), items) else items
@@ -72,6 +87,17 @@ survey_import_server <- function(id) {
                     placeholder = "e.g. parks, transit, paths"),
           helpText("If blank, column names become the item IDs.")
         )
+      } else if (input$format %in% c("composite_wide", "composite_long")) {
+        tagList(
+          selectInput(ns("participant"), "Participant ID column", cols,
+                      selected = intersect("participant", cols)),
+          selectizeInput(ns("targets"), "Columns that identify a forecast target (in order)", cols,
+                         selected = intersect("condition", cols), multiple = TRUE),
+          if (input$format == "composite_wide")
+            textAreaInput(ns("component_columns"), "Composite item ID and CSV column, one per line",
+                          placeholder = "trust: Q1\nworry: Q2", rows = 4)
+          else tagList(selectInput(ns("item"), "Composite item ID column", cols, selected = intersect("item", cols)),
+                       selectInput(ns("rating"), "Raw item rating column", cols, selected = intersect("rating", cols))))
       } else {
         tagList(
           selectInput(ns("rating"), "Rating column", cols,
@@ -89,6 +115,14 @@ survey_import_server <- function(id) {
       if (identical(mode, "counts")) return(list(path = path, mode = mode))
       prefix <- app_text(input$prefix)
       prefix <- if (nzchar(prefix)) prefix else NULL
+      if (mode %in% c("composite_wide", "composite_long")) {
+        if (!length(input$targets) || length(input$participant) != 1L) {
+          stop("Select a participant ID column and at least one forecast target column.")
+        }
+        return(list(path = path, mode = mode, targets = input$targets, participant = input$participant,
+          prefix = prefix, columns = if (mode == "composite_wide") app_named_lines(input$component_columns, "trust: Q1"),
+          item = input$item, rating = input$rating))
+      }
       if (identical(mode, "wide")) {
         items <- input$items
         if (!length(items)) stop("Select the rating columns.")
@@ -109,6 +143,10 @@ survey_import_server <- function(id) {
 }
 
 survey_counts <- function(spec, run = NULL, file, study = NULL) {
+  if (spec$mode %in% c("composite_wide", "composite_long")) {
+    return(composite_counts(spec$path, file, spec$participant, spec$targets, study, run,
+      columns = spec$columns, item = spec$item, rating = spec$rating, prefix = spec$prefix))
+  }
   design <- if (is.null(study)) load_design(file.path(run, "target", "inputs")) else {
     ids <- names(study$conditions)
     scales <- setNames(rep(list(study$ratings), length(ids)), ids)
