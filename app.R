@@ -5,20 +5,24 @@ source("src/R/app_design.R")
 source("src/R/app_review.R")
 source("src/R/factorial_example.R")
 
+manual_practice <- isTRUE(getOption("forecast.manual_practice"))
+app_work <- if (manual_practice) "work/manual-practice" else "work"
+
 ui <- fluidPage(
   titlePanel("Calibrated forecasting"),
   tags$style("body {max-width: 1080px; margin: 24px auto; font-size: 16px;} .well {background: #f7f7f7;} h2,h3 {font-family: Georgia,serif;}"),
+  if (manual_practice) tags$p(strong("Offline practice: "), "Use synthetic files only. No external model requests will be made."),
   sidebarLayout(
     sidebarPanel(
-      selectInput("workflow", "Study", c("Try the synthetic example" = "practice",
+      selectInput("workflow", "Study", if (manual_practice) c("Forecast my study" = "own") else c("Try the synthetic example" = "practice",
                                         "Try the 2 x 3 x 4 synthetic walkthrough" = "factorial",
                                         "Forecast my study" = "own")),
       selectInput("calibration", "Calibration", c("Without historical human data" = "without",
                                                   "With historical human data" = "with")),
       conditionalPanel("input.workflow === 'own'",
-        selectInput("provider", "Model family", c("Open models (Ollama)" = "ollama",
+        selectInput("provider", "Model family", if (manual_practice) c("Simulated open models" = "ollama") else c("Open models (Ollama)" = "ollama",
                                                 "Proprietary models (OpenAI)" = "openai")),
-        helpText("Start Ollama first, or set your OpenAI key in R before opening the app."),
+        if (!manual_practice) helpText("Start Ollama first, or set your OpenAI key in R before opening the app."),
         textInput("project_id", "Project ID", placeholder = "e.g. hiring_study"),
         numericInput("repeats", "Participant repetitions per target", 20, min = 1, max = 10000),
         actionButton("preview", "Check inputs and request count"),
@@ -68,20 +72,6 @@ ui <- fluidPage(
     )
   )
 )
-
-app_scale <- function(value) {
-  value <- trimws(value)
-  if (grepl("^-?[0-9]+ *: *-?[0-9]+$", value)) {
-    ends <- as.numeric(strsplit(value, ":", fixed = TRUE)[[1]])
-    if (any(!is.finite(ends)) || diff(ends) < 1 || diff(ends) > 254) stop("Enter 2 to 255 ascending ratings.")
-    return(seq(ends[1], ends[2]))
-  }
-  x <- suppressWarnings(as.numeric(strsplit(value, ",", fixed = TRUE)[[1]]))
-  if (length(x) < 2 || length(x) > 255 || any(!is.finite(x)) || any(diff(x) <= 0)) {
-    stop("Enter 2 to 255 distinct ratings in ascending order.")
-  }
-  x
-}
 
 server <- function(input, output, session) {
   status <- reactiveVal("Ready.")
@@ -171,6 +161,18 @@ server <- function(input, output, session) {
   output$evaluation_status <- renderText(evaluation_status())
   output$scores <- renderTable(scores(), digits = 3)
   output$status <- renderText(status())
+  practice_path <- function(path) {
+    root <- normalizePath(app_work, winslash = "/", mustWork = FALSE)
+    full <- normalizePath(path, winslash = "/", mustWork = FALSE)
+    startsWith(full, paste0(root, "/"))
+  }
+  check_run_mode <- function(path) {
+    marked <- file.exists(file.path(path, ".manual-practice")) ||
+      file.exists(file.path(paste0(path, "-inputs"), ".manual-practice"))
+    if (marked != manual_practice || (manual_practice && !practice_path(path))) {
+      stop("Open this run in the same practice or live app in which it was created.")
+    }
+  }
   run_arguments <- function() {
     study <- builder()
     design_ids(study$project_id, "new project ID")
@@ -190,6 +192,7 @@ server <- function(input, output, session) {
         if (file.exists(file.path(run, ".synthetic-example"))) {
           stop("Use a real forecast run for ", label, ", rather than a synthetic example.")
         }
+        check_run_mode(run)
         plan_file <- file.path(run, "study_plan.rds")
         if (file.exists(plan_file)) {
           plan <- readRDS(plan_file)
@@ -293,7 +296,7 @@ server <- function(input, output, session) {
     tagList(h3(if (input$workflow == "factorial") "Review the synthetic study" else "Review before sending"),
             if (length(args$history)) tagList(
               h4("Imported historical ratings"),
-              helpText("Check usable ratings and excluded rows per target. A blank means exclusions are unknown (for example, for pre-tabulated counts)."),
+              helpText("Check usable ratings and excluded rows per target. NA means exclusions are unknown (for example, for pre-tabulated counts)."),
               tableOutput("history_review")),
             selectInput("review_entry", "Study, target and presentation",
                         setNames(seq_along(choices), choices)),
@@ -322,13 +325,17 @@ server <- function(input, output, session) {
   })
   execute_checked <- function(current) {
     run <- current$output
+    check_run_mode(run)
     if (file.exists(file.path(run, "forecast", "probabilities.csv"))) return(run)
     settings <- paste0(run, "-inputs")
     args <- readRDS(file.path(settings, "settings.rds"))
     recovery(list(args = args, output = run))
     invalid_response(NULL)
     tryCatch(
-      do.call(run_study, c(args, list(output = run, execute = TRUE))),
+      if (manual_practice) {
+        do.call(run_study, c(args, list(output = run, execute = TRUE, transport = practice_transport)))
+        writeLines("Offline practice", file.path(run, ".manual-practice"))
+      } else do.call(run_study, c(args, list(output = run, execute = TRUE))),
       invalid_forecast_response = function(e) {
         invalid_response(e$response_file)
         stop(conditionMessage(e), " Use Archive response and allow retry, then run the forecast again. Saved run: ",
@@ -373,12 +380,14 @@ server <- function(input, output, session) {
         stage <- tempfile("counts-", tmpdir = preview_directory)
         ready <- prepare(args, stage)
         n <- do.call(run_study, ready)
-        dir.create("work", showWarnings = FALSE)
-        run <- tempfile("forecast-", tmpdir = "work")
+        dir.create(app_work, recursive = TRUE, showWarnings = FALSE)
+        run <- tempfile("forecast-", tmpdir = app_work)
         snapshot <- save_app_run(ready, paste0(run, "-inputs"))
+        if (manual_practice) writeLines("Offline practice", file.path(paste0(run, "-inputs"), ".manual-practice"))
         prepared(list(args = snapshot, n = n, output = run))
         approved(args)
-        status(paste(n, "model requests planned. Click Run forecast to send them."))
+        status(paste(n, if (manual_practice) "simulated requests planned. Click Run forecast." else
+          "model requests planned. Click Run forecast to send them."))
       }
     }, error = function(e) status(conditionMessage(e)))
   })
@@ -426,6 +435,7 @@ server <- function(input, output, session) {
           !dir.exists(file.path(path, "target", "inputs"))) {
         stop("Enter the saved run folder containing forecast and target.")
       }
+      check_run_mode(path)
       show_run(path, synthetic = file.exists(file.path(path, ".synthetic-example")))
     }, error = function(e) status(conditionMessage(e)))
   })

@@ -1,4 +1,18 @@
 # Study builder shared by the target and every historical study.
+app_scale <- function(value) {
+  value <- trimws(value)
+  if (grepl("^-?[0-9]+ *: *-?[0-9]+$", value)) {
+    ends <- as.numeric(strsplit(value, ":", fixed = TRUE)[[1]])
+    if (any(!is.finite(ends)) || diff(ends) < 1 || diff(ends) > 254) stop("Enter 2 to 255 ascending ratings.")
+    return(seq(ends[1], ends[2]))
+  }
+  x <- suppressWarnings(as.numeric(strsplit(value, ",", fixed = TRUE)[[1]]))
+  if (length(x) < 2 || length(x) > 255 || any(!is.finite(x)) || any(diff(x) <= 0)) {
+    stop("Enter 2 to 255 distinct ratings in ascending order.")
+  }
+  x
+}
+
 app_text <- function(x) if (is.null(x)) "" else trimws(x)
 app_optional <- function(x) if (nzchar(app_text(x))) app_text(x) else NULL
 app_named_lines <- function(text, example) {
