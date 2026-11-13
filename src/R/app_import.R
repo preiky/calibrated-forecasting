@@ -78,8 +78,20 @@ survey_counts <- function(spec, run = NULL, file, study = NULL) {
     list(ids = ids, ratings = scales, x = scales)
   }
   if (identical(spec$mode, "counts")) {
-    read_observed(spec$path, design)
-    if (!file.copy(spec$path, file)) stop("Could not save the validated counts.")
+    counts <- response_table(spec$path)
+    if (!identical(names(counts), c("condition", "rating", "count"))) {
+      stop("A counts file needs condition, rating and count columns, in that order.")
+    }
+    if (isTRUE(attr(counts, "decimal_comma"))) {
+      counts$rating <- sub(",", ".", counts$rating, fixed = TRUE)
+    }
+    counts$rating <- suppressWarnings(as.numeric(counts$rating))
+    counts$count <- suppressWarnings(as.numeric(counts$count))
+    stage <- tempfile("survey-counts-")
+    on.exit(unlink(stage))
+    write.csv(counts, stage, row.names = FALSE)
+    read_observed(stage, design)
+    if (!file.copy(stage, file)) stop("Could not save the validated counts.")
     return(invisible(file))
   }
   if (identical(spec$mode, "wide")) {

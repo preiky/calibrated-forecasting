@@ -209,8 +209,7 @@ run_study <- function(study, provider = c("ollama", "openai"),
       !is.finite(temperature) || temperature < 0 || temperature > 2) {
     stop("Use a positive integer output limit and an Ollama temperature between 0 and 2.")
   }
-  default <- if (provider == "openai") c("gpt-6-luna", "gpt-6-luna") else
-    c("clef-flash:9b", "qwen3.5:9b")
+  default <- default_forecast_models(provider)
   models <- setNames(c(if (is.null(decision_model)) default[1] else decision_model,
                        if (is.null(generative_model)) default[2] else generative_model),
                      c("decision", "generative"))

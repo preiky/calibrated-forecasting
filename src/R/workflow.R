@@ -37,11 +37,16 @@ history_project <- function(counts, run = NULL, study = NULL) {
   }
 }
 
+read_forecast_table <- function(path) {
+  labels <- intersect(c("condition", "contrast"), names(read.csv(path, nrows = 0L)))
+  read.csv(path, colClasses = setNames(rep("character", length(labels)), labels))
+}
+
 forecast_results <- function(run = "work/my_forecast", show_plot = interactive()) {
   directory <- file.path(run, "forecast")
   paths <- list.files(directory, pattern = "[.]csv$", full.names = TRUE)
   if (!length(paths)) stop("No forecast found. Run the study first or check the run folder.")
-  tables <- setNames(lapply(paths, read.csv), tools::file_path_sans_ext(basename(paths)))
+  tables <- setNames(lapply(paths, read_forecast_table), tools::file_path_sans_ext(basename(paths)))
   figure <- file.path(directory, "forecast.png")
   print(tables$conditions, row.names = FALSE)
   if (nrow(tables$contrasts)) print(tables$contrasts, row.names = FALSE)

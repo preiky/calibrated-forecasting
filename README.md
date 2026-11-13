@@ -31,7 +31,9 @@ Under **Design**, choose between, crossed between, within, mixed, or custom pres
 
 Under **Planned comparisons**, select a reference, compare the averages of two sets of targets, or enter named coefficients for a planned contrast or interaction. The displayed target IDs are also the codes to match in survey imports. The app forecasts marginal distributions, not within-person covariance.
 
-Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app opens in the RStudio Viewer.
+Each earlier project can use its own design, items, rating scale and contrasts. Select **Collect forecasts for this earlier study** to enter it directly, **Reuse a saved run** if forecasts already exist, or **Combine saved parts into one project** for several parts, including parts with different scales. Import the matching survey CSV for each project or part. The app opens in the RStudio Viewer. Import UTF-8 survey files with comma, semicolon, or tab separators. Semicolon-separated exports also support decimal commas.
+
+After an interrupted model request, use **Run forecast** again in the same session with the same inputs to continue from saved responses. **Open a saved forecast** lets you load a completed run in a later session, export its results, and evaluate it when survey responses are available.
 
 The [Shinylive browser version](docs/Browser_demo.md) can be exported to a static HTTPS site for demos and calibration of existing forecasts. A hosted copy does not need a local Shiny port.
 

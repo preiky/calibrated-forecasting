@@ -18,7 +18,10 @@ ui <- fluidPage(
         helpText("Start Ollama first, or set your OpenAI key in R before opening the app."),
         textInput("project_id", "Project ID", placeholder = "e.g. hiring_study"),
         numericInput("repeats", "Participant repetitions per target", 20, min = 1, max = 10000),
-        actionButton("preview", "Check inputs and request count")
+        actionButton("preview", "Check inputs and request count"),
+        tags$details(tags$summary("Open a saved forecast"),
+          textInput("saved_forecast", "Saved run folder", placeholder = "work/forecast-..."),
+          actionButton("open_saved", "Open forecast"))
       ),
       actionButton("run", "Run forecast"),
       tags$p(textOutput("status"))
@@ -63,6 +66,9 @@ server <- function(input, output, session) {
   status <- reactiveVal("Ready.")
   result <- reactiveVal(NULL)
   approved <- reactiveVal(NULL)
+  prepared <- reactiveVal(NULL)
+  preview_directory <- tempfile("forecast-session-")
+  session$onSessionEnded(function() unlink(preview_directory, recursive = TRUE))
   template <- reactiveVal(NULL)
   completed <- reactiveVal(NULL)
   scores <- reactiveVal(NULL)
@@ -141,7 +147,21 @@ server <- function(input, output, session) {
         if (file.exists(file.path(run, ".synthetic-example"))) {
           stop("Use a real forecast run for ", label, ", rather than a synthetic example.")
         }
-        run
+        plan_file <- file.path(run, "study_plan.rds")
+        if (file.exists(plan_file)) {
+          plan <- readRDS(plan_file)
+          if (identical(plan$target$study$project_id, study$project_id)) {
+            stop("The new study cannot also be used as an earlier project.")
+          }
+          if (!identical(plan$provider, input$provider)) {
+            stop("Choose a saved run from the same model family for ", label, ".")
+          }
+          models <- default_forecast_models(input$provider)
+          if (!is.null(plan$models) && !identical(plan$models, models)) {
+            stop("Saved model IDs differ for ", label, ". Use matching models for the new and earlier study.")
+          }
+        }
+        normalizePath(run, winslash = "/")
       }
       history <- setNames(lapply(seq_len(n), function(i) {
         if (identical(input[[paste0("prior_mode", i)]], "combine")) {
@@ -160,6 +180,10 @@ server <- function(input, output, session) {
         run <- saved_run(input[[paste0("prior_run", i)]], ids[i])
         list(run = run, survey = survey)
       }), ids)
+      saved <- unlist(lapply(history, function(x) {
+        if (is.null(x$parts)) x$run else vapply(x$parts, function(y) y$run, "")
+      }), use.names = FALSE)
+      if (anyDuplicated(saved)) stop("Use each saved run only once in the calibration.")
     }
     list(study = study, provider = input$provider, calibration = input$calibration,
          participant_repeats = input$repeats, history = history)
@@ -184,42 +208,64 @@ server <- function(input, output, session) {
     }), names(args$history))
     args
   }
+  show_run <- function(run, synthetic = FALSE) {
+    values <- forecast_results(run, show_plot = FALSE)
+    template(if (synthetic) file.path(dirname(run), "edit_my_study.R") else NULL)
+    scores(NULL)
+    evaluation_status("")
+    result(values)
+    completed(list(path = run, synthetic = synthetic))
+    status(paste("Saved in", run))
+  }
   observeEvent(input$preview, {
-    approved(NULL)
     tryCatch({
       args <- run_arguments()
-      stage <- tempfile("check-counts-")
-      on.exit(unlink(stage, recursive = TRUE))
-      n <- do.call(run_study, prepare(args, stage))
-      approved(args)
-      status(paste(n, "model requests planned. Click Run forecast to send them."))
+      # Keep paths stable across attempts so the engine can reuse its saved responses.
+      if (identical(args, approved()) && !is.null(prepared())) {
+        status(paste(prepared()$n, "requests in this plan. Run forecast continues from saved responses."))
+      } else {
+        approved(NULL)
+        prepared(NULL)
+        dir.create(preview_directory, showWarnings = FALSE)
+        stage <- tempfile("counts-", tmpdir = preview_directory)
+        ready <- prepare(args, stage)
+        n <- do.call(run_study, ready)
+        dir.create("work", showWarnings = FALSE)
+        prepared(list(args = ready, n = n, output = tempfile("forecast-", tmpdir = "work")))
+        approved(args)
+        status(paste(n, "model requests planned. Click Run forecast to send them."))
+      }
     }, error = function(e) status(conditionMessage(e)))
   })
   observeEvent(input$run, {
     tryCatch({
-      result(NULL)
-      template(NULL)
-      completed(NULL)
-      scores(NULL)
-      evaluation_status("")
       run <- withProgress(message = "Running forecast", value = 0.5, {
         if (input$workflow == "practice") {
           run_practice(input$calibration)
         } else {
           args <- run_arguments()
-          if (is.null(approved()) || !identical(args, approved())) stop("Check the current inputs first.")
-          dir.create("work", showWarnings = FALSE)
-          out <- tempfile("forecast-", tmpdir = "work")
-          stage <- tempfile("history-counts-")
-          on.exit(unlink(stage, recursive = TRUE))
-          do.call(run_study, c(prepare(args, stage), list(output = out, execute = TRUE)))
-          out
+          current <- prepared()
+          if (is.null(current) || !identical(args, approved())) stop("Check the current inputs first.")
+          tryCatch({
+            do.call(run_study, c(current$args, list(output = current$output, execute = TRUE)))
+          }, error = function(e) {
+            stop(conditionMessage(e), " Run forecast again in this session to continue with the same inputs.",
+                 call. = FALSE)
+          })
+          current$output
         }
       })
-      result(forecast_results(run, show_plot = FALSE))
-      if (input$workflow == "practice") template(file.path(dirname(run), "edit_my_study.R"))
-      completed(list(path = run, synthetic = input$workflow == "practice"))
-      status(paste("Saved in", run))
+      show_run(run, synthetic = input$workflow == "practice")
+    }, error = function(e) status(conditionMessage(e)))
+  })
+  observeEvent(input$open_saved, {
+    tryCatch({
+      path <- app_text(input$saved_forecast)
+      if (!nzchar(path) || !file.exists(file.path(path, "forecast", "probabilities.csv")) ||
+          !dir.exists(file.path(path, "target", "inputs"))) {
+        stop("Enter the saved run folder containing forecast and target.")
+      }
+      show_run(path, synthetic = file.exists(file.path(path, ".synthetic-example")))
     }, error = function(e) status(conditionMessage(e)))
   })
   observeEvent(input$evaluate, {
@@ -249,6 +295,7 @@ server <- function(input, output, session) {
   output$downloads <- renderUI({
     req(result())
     tagList(downloadButton("png", "Save figure"), downloadButton("csv", "Save probabilities"),
+            downloadButton("contrast_csv", "Save contrasts"), downloadButton("condition_csv", "Save means and SDs"),
             if (!is.null(template())) downloadButton("template_file", "Save editable R template"))
   })
   output$template_file <- downloadHandler(function() "edit_my_study.R", function(file) {
@@ -257,6 +304,16 @@ server <- function(input, output, session) {
   })
   output$png <- downloadHandler(function() "forecast.png", function(file) {
     file.copy(result()$figure, file, overwrite = TRUE)
+  })
+  for (table_name in c("contrast", "condition")) local({
+    name <- table_name
+    filename <- paste0(name, "s.csv")
+    output[[paste0(name, "_csv")]] <- downloadHandler(function() filename, function(file) {
+      req(completed())
+      if (!file.copy(file.path(completed()$path, "forecast", filename), file, overwrite = TRUE)) {
+        stop("Could not prepare the download.")
+      }
+    })
   })
   output$csv <- downloadHandler(function() "probabilities.csv", function(file) {
     write.csv(result()$probabilities, file, row.names = FALSE)

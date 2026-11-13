@@ -13,6 +13,14 @@ forecast_http <- function(url, body, key = "") {
   rawToChar(response$content)
 }
 
+default_forecast_models <- function(provider) {
+  if (identical(provider, "openai")) {
+    c(decision = "gpt-6-luna", generative = "gpt-6-luna")
+  } else {
+    c(decision = "clef-flash:9b", generative = "qwen3.5:9b")
+  }
+}
+
 forecast_schema <- function(kind) {
   number <- list(type = "number")
   fields <- switch(kind,

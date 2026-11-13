@@ -1,8 +1,18 @@
 # Convert scored responses into the rating counts used by calibration.
 response_table <- function(data) {
   if (is.character(data) && length(data) == 1L) {
-    data <- read.csv(data, colClasses = "character", check.names = FALSE,
-                     na.strings = c("", "NA"))
+    header <- readLines(data, n = 1L, encoding = "UTF-8", warn = FALSE)
+    if (!length(header)) stop("The survey export is empty.")
+    # Ignore quoted text when identifying the separator in the header.
+    unquoted <- gsub('"([^"]|"")*"', "", header)
+    separator <- if (grepl("\t", unquoted, fixed = TRUE)) "\t" else
+      if (grepl(";", unquoted, fixed = TRUE)) ";" else ","
+    data <- read.table(data, header = TRUE, sep = separator, quote = "\"",
+                       encoding = "UTF-8", colClasses = "character",
+                       row.names = NULL, check.names = FALSE, comment.char = "",
+                       na.strings = c("", "NA"))
+    names(data) <- sub(paste0("^", intToUtf8(65279L)), "", names(data), perl = TRUE)
+    if (separator == ";") attr(data, "decimal_comma") <- TRUE
   }
   if (!is.data.frame(data) || !nrow(data) || anyDuplicated(names(data))) {
     stop("Supply a nonempty CSV or data frame with unique column names.")
@@ -23,11 +33,13 @@ wide_responses <- function(data, items, group = NULL) {
   design_ids(names(items), "item IDs in the column mapping")
   if (!is.null(group) && length(group) != 1L) stop("Supply one group column.")
   response_columns(data, c(group, unname(items)))
-  do.call(rbind, lapply(seq_along(items), function(i) {
+  long <- do.call(rbind, lapply(seq_along(items), function(i) {
     out <- data.frame(item = names(items)[i], rating = as.character(data[[items[i]]]))
     if (!is.null(group)) out$group <- as.character(data[[group]])
     out
   }))
+  attr(long, "decimal_comma") <- attr(data, "decimal_comma")
+  long
 }
 
 # For long data, targets names one ID column, or columns joined with "_".
@@ -66,6 +78,7 @@ response_counts <- function(data, file, study = NULL, run = NULL, rating = "rati
   if (any(missing) && !isTRUE(drop_missing)) {
     stop("Found ", sum(missing), " missing ratings. Apply your exclusion rule or use drop_missing = TRUE.")
   }
+  if (isTRUE(attr(data, "decimal_comma"))) values <- sub(",", ".", values, fixed = TRUE)
   numeric_values <- suppressWarnings(as.numeric(values))
   rows <- lapply(ids, function(target) {
     scale <- scales[[target]]
