@@ -1,12 +1,19 @@
 # Calibrated forecast with human data for open models
 
-Use this guide to forecast the distribution of ratings in a planned study when you have relevant human responses and corresponding model forecasts from separate earlier projects. Fill in one R file with your study details. The script submits the required model requests, calibrates the responses and saves the forecast and a figure.
+This guide forecasts ratings for a planned study using calibration fitted on separate earlier projects.
+
+| Role | Where you define it | Which design governs this step? |
+| --- | --- | --- |
+| **Earlier projects used for calibration** | `work/history_setup.R` creates `history`. Each entry points to a saved run or a definition such as `earlier_within`. | Use each earlier project's actual groups, stimuli, presentation orders, questionnaire, scoring and scale to prepare its matching model forecasts and import its observed responses. |
+| **Planned study being forecast** | `work/my_study.R` defines `study` and loads `history`. | Use the planned design, materials, outcome and contrasts to define the new forecasts. Use responses from the planned study later to evaluate its saved forecast. |
+
+The designs can differ. In the exercise, three earlier projects supply nine historical targets across a two-group between-participant design, a three-stimulus within-participant design and a 2 × 2 mixed design. The **2 × 3 × 4 mixed design belongs to the planned study**. It defines 24 new forecast targets.
 
 **In this guide**
 
 - [Set up R](#1-set-up-r-and-the-models)
-- [Import earlier data](#2-prepare-and-import-earlier-data)
-- [Define the planned study](#3-define-the-planned-study)
+- [Import earlier data](#2-earlier-projects-for-calibration)
+- [Define the planned study](#3-define-the-planned-study-to-forecast)
 - [Counterbalancing, images and custom presentations](#counterbalancing-images-and-custom-presentations)
 - [Composite scores and missing items](#composite-scores-reverse-scoring-and-missing-items)
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
@@ -37,7 +44,7 @@ In the RStudio **Console**, install the two R packages once:
 install.packages(c("curl", "jsonlite"), repos = "https://cloud.r-project.org")
 ```
 
-## 2. Prepare and import earlier data
+## 2. Earlier projects for calibration
 
 Start with one file per earlier project or part. For each file, identify the participant, condition or group, stimulus, and scored response or raw question columns. Compare those columns with the targets in the saved forecast or in your definition of that earlier study. Load the helpers and create your local working folder:
 
@@ -128,7 +135,19 @@ Omit `group` and use `targets = "item"` for a within-only study. Extend both col
 
 #### Composite scores
 
-Define the mean or sum, reverse scoring and minimum number of answers with `composite_score()`, and set `study$ratings <- composite_ratings(study$composite)`. A sum uses complete responses. The same definition is used when importing raw responses against that study or its saved run. Different historical studies may use different questionnaire items and scoring. Use a separate forecast for each outcome. For externally scored measures, use a rating column and make sure the prompt and rating support represent the same score.
+For an earlier project with raw questionnaire items, set the scoring rule on that project's own definition. This example uses three 1–5 questions with reverse-scored worry and requires two answers.
+
+```r
+earlier_study$composite <- composite_score(
+  c(trust = "How much do you trust it?",
+    worry = "How worried are you about it?",
+    clarity = "How clear is the information?"),
+  1:5, reverse = "worry", minimum = 2
+)
+earlier_study$ratings <- composite_ratings(earlier_study$composite)
+```
+
+Use the questions and scoring rule from that earlier project. A sum requires complete responses. Pass `study = earlier_study` when its forecasts still need to be collected, or use the corresponding `run` to load an already saved scoring rule. For externally computed scores, use a scored rating column and match the earlier forecast's outcome and score scale.
 
 For wide raw data, use one row per participant and forecast target and one column per item. For long raw data, use one row per participant, target and questionnaire item. Use blanks for missing item responses. For an export with separate question columns for every stimulus, reshape it so each participant–stimulus pair has its own row. Use this R import.
 
@@ -175,7 +194,7 @@ In `work/my_study.R`, register that project with `history_project(run = "work/ea
 
 ### B. Define an earlier study and collect its model forecasts
 
-Put the definitions you need in `work/history_setup.R`. Source that file to load the definitions. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
+Put the definitions you need in `work/history_setup.R`. Source that file to load the definitions. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. Use names such as `earlier_between`, `earlier_within` and `earlier_mixed` for these definitions. In step 3, `study` will refer to the planned study. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
 
 **Earlier between-participant study.** The export has columns `Group` (codes `control` or `message`) and `Score` (numeric ratings). Here the response code `message` maps to the forecast target `hb_message`.
 
@@ -306,7 +325,7 @@ Check the list with `review_history(history)`. If the between forecasts also nee
 
 If you have no suitable earlier projects, use the [guide without human data](Calibrated_forecast_OpenModel_without_human_data.md).
 
-## 3. Define the planned study
+## 3. Define the planned study to forecast
 
 In the RStudio **Console**, run:
 
@@ -431,7 +450,7 @@ Use the same rule to score raw survey items during [evaluation](#5-read-and-eval
 
 ### Worked example: a 2 × 3 × 4 mixed design
 
-Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate municipal proposals.
+The planned study in this exercise asks adults aged 18 to 85 living in Sweden to rate municipal proposals. This design determines the new forecast targets. The projects from step 2 supply the calibration.
 
 | Factor | Levels | Assignment |
 | --- | --- | --- |
