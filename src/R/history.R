@@ -42,6 +42,34 @@ wide_responses <- function(data, items, group = NULL) {
   long
 }
 
+# Use paired identity and score columns when columns describe display positions.
+position_responses <- function(data, item_columns, rating_columns, participant, group = NULL) {
+  data <- response_table(data)
+  if (length(participant) != 1L || length(group) > 1L ||
+      !length(item_columns) || length(item_columns) != length(rating_columns)) {
+    stop("Supply a participant column and one item-ID column per rating column.")
+  }
+  response_columns(data, c(participant, group, item_columns, rating_columns))
+  rows <- do.call(rbind, lapply(seq_along(item_columns), function(i) {
+    out <- data.frame(participant = trimws(as.character(data[[participant]])),
+      item = trimws(as.character(data[[item_columns[i]]])),
+      rating = as.character(data[[rating_columns[i]]]))
+    if (!is.null(group)) out$group <- trimws(as.character(data[[group]]))
+    out
+  }))
+  no_item <- is.na(rows$item) | !nzchar(rows$item)
+  if (any(no_item & !is.na(rows$rating) & nzchar(trimws(rows$rating)))) {
+    stop("A scored position has no item ID.")
+  }
+  rows <- rows[!no_item, , drop = FALSE]
+  keys <- rows[setdiff(names(rows), "rating")]
+  if (anyNA(keys) || any(vapply(keys, function(x) any(!nzchar(x)), TRUE)) || anyDuplicated(keys)) {
+    stop("Check participant and group IDs and remove duplicate participant-item responses.")
+  }
+  attr(rows, "decimal_comma") <- attr(data, "decimal_comma")
+  rows
+}
+
 # For long data, targets names one ID column, or columns joined with "_".
 # A prefix can distinguish a whole project's IDs from the target project's.
 response_counts <- function(data, file, study = NULL, run = NULL, rating = "rating",

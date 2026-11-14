@@ -70,7 +70,16 @@ practice_history <- function(studies, directory) {
 
 practice_transport <- function(url, body, key) {
   decision <- !is.null(body$questions)
-  prompt <- if (decision) body$state else body$messages[[1]]$content
+  api <- startsWith(url, "https://")
+  prompt <- if (api) body$input else if (decision) body$state else body$messages[[1]]$content
+  image <- if (decision) body$images[[1]] else body$messages[[1]]$images[[1]]
+  if (api && is.list(prompt)) {
+    blocks <- prompt[[1]]$content
+    image <- Filter(function(x) x$type == "input_image", blocks)[[1]]$image_url
+    image <- sub("^data:[^,]+,", "", image)
+    prompt <- paste(vapply(Filter(function(x) x$type == "input_text", blocks),
+                           function(x) x$text, ""), collapse = "\n")
+  }
   scale <- sub("(?s)^.*?\nAllowed ratings: ([^\n]+).*$", "\\1", prompt, perl = TRUE)
   x <- as.numeric(strsplit(scale, ", ", fixed = TRUE)[[1]])
   span <- diff(range(x))
@@ -79,19 +88,24 @@ practice_transport <- function(url, body, key) {
                 "degree is relevant", "position 2", "position 3", "invites the applicant with a university degree")
   shifts <- c(.17, -.07, .12, .08, .10, -.04, -.08, .09)
   center <- min(x) + span * (.51 + sum(shifts[vapply(features, grepl, TRUE, x = prompt, fixed = TRUE)]))
-  if (length(body$images) || (!decision && length(body$messages[[1]]$images))) {
-    img <- if (decision) body$images[[1]] else body$messages[[1]]$images[[1]]
-    center <- center + span * if (nchar(img) %% 8 == 0) .05 else -.04
+  if (!is.null(image)) {
+    center <- center + span * if (nchar(image) %% 8 == 0) .05 else -.04
   }
   if (grepl("uniformly selected participant", prompt, fixed = TRUE)) center <- center - .02 * span
   p <- dnorm(x, center, .18 * span)
   p <- p / sum(p)
   if (decision) {
-    keys <- names(body$questions$rating$criteria)
-    out <- list(answers = list(rating = list(type = "choice",
-                probabilities = as.list(setNames(p, keys)))))
+    if (api) {
+      keys <- vapply(body$questions[[1]]$choices, function(x) x$value, "")
+      out <- list(answers = list(list(type = "choice",
+        probabilities = Map(function(key, prob) list(value = key, probability = prob), keys, p))))
+    } else {
+      keys <- names(body$questions$rating$criteria)
+      out <- list(answers = list(rating = list(type = "choice",
+                  probabilities = as.list(setNames(p, keys)))))
+    }
   } else {
-    fields <- names(body$format$properties)
+    fields <- names(if (api) body$text$format$schema$properties else body$format$properties)
     # Draw participant ratings from the synthetic distribution.
     if ("rating" %in% fields) {
       v <- list(rating = sample(x, 1, prob = p))
@@ -100,20 +114,25 @@ practice_transport <- function(url, body, key) {
     } else {
       v <- list(mean = center, sd = .19 * span)
     }
-    out <- list(done = TRUE, message = list(content = as.character(jsonlite::toJSON(v, auto_unbox = TRUE, digits = NA))))
+    raw <- as.character(jsonlite::toJSON(v, auto_unbox = TRUE, digits = NA))
+    out <- if (api) list(status = "completed", output = list(list(type = "message",
+      content = list(list(type = "output_text", text = raw))))) else
+      list(done = TRUE, message = list(content = raw))
   }
   as.character(jsonlite::toJSON(out, auto_unbox = TRUE, digits = 12))
 }
 
-run_practice <- function(calibration = c("without", "with"), output = NULL, studies = practice_studies()) {
+run_practice <- function(calibration = c("without", "with"), output = NULL,
+                         studies = practice_studies(), provider = c("ollama", "openai")) {
   calibration <- match.arg(calibration)
+  provider <- match.arg(provider)
   if (is.null(output)) output <- tempfile(paste0("practice-", calibration, "-"), tmpdir = "work")
   dir.create(dirname(output), recursive = TRUE, showWarnings = FALSE)
   if (file.exists(output)) stop("Choose a new practice folder.")
   # Keep the editable definitions and response exports beside the run.
   dir.create(output)
   dput(studies$target, file.path(output, "target_study.txt"))
-  export_practice_template(studies, calibration, output)
+  export_practice_template(studies, calibration, output, provider)
   if (calibration == "with") for (id in setdiff(names(studies), "target")) {
     dput(studies[[id]], file.path(output, paste0(id, "_study.txt")))
   }
@@ -125,16 +144,22 @@ run_practice <- function(calibration = c("without", "with"), output = NULL, stud
               if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
                 rm(".Random.seed", envir = .GlobalEnv))
     set.seed(3812)
-    run_study(studies$target, provider = "ollama", calibration = calibration,
+    run_study(studies$target, provider = provider, calibration = calibration,
               output = file.path(output, "run"), participant_repeats = 8L,
               history = history, execute = TRUE, transport = practice_transport)
   }
   with_seed()
   writeLines("Synthetic practice run", file.path(output, "run", ".synthetic-example"))
+  # A separate synthetic export for evaluation, created after the forecast is saved.
+  responses <- do.call(rbind, lapply(names(studies$target$conditions), function(id) {
+    data.frame(condition = id, rating = quantile(studies$target$ratings,
+      probs = c(.2, .35, .5, .5, .65, .8), type = 1, names = FALSE))
+  }))
+  write.csv(responses, file.path(output, "target_responses.csv"), row.names = FALSE)
   invisible(file.path(output, "run"))
 }
 
-export_practice_template <- function(studies, calibration, directory) {
+export_practice_template <- function(studies, calibration, directory, provider = "ollama") {
   format <- function(name, value) {
     expr <- capture.output(dput(value))
     c(paste(name, "<-", expr[1]), expr[-1], "")
@@ -145,7 +170,7 @@ export_practice_template <- function(studies, calibration, directory) {
              '# Delete the example history entries you are not using.',
              '# Leave execute set to FALSE until you have checked the request count.',
              'source("src/R/automate.R")',
-             'provider <- "ollama"  # Change to "openai" to use the OpenAI API.',
+             paste0('provider <- "', provider, '"'),
              paste0('calibration <- "', calibration, '"'),
              'execute <- FALSE',
              'output <- "work/my_forecast"',

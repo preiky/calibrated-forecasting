@@ -327,8 +327,9 @@ run_study <- function(study, provider = c("ollama", "openai"),
     stop("Install the R packages curl and jsonlite first.")
   }
 
-  key <- if (provider == "openai") Sys.getenv("OPENAI_API_KEY") else ""
-  if (provider == "openai" && !nzchar(key)) stop("Set OPENAI_API_KEY before running the study.")
+  uses_openai_api <- provider == "openai" && identical(transport, forecast_http)
+  key <- if (uses_openai_api) Sys.getenv("OPENAI_API_KEY") else ""
+  if (uses_openai_api && !nzchar(key)) stop("Set OPENAI_API_KEY before running the study.")
   plan <- list(format = if (calibration == "with") 2L else 1L, target = target, historical = historical, provider = provider,
                calibration = calibration, models = models, participant_repeats = participant_repeats,
                temperature = temperature, max_output_tokens = max_output_tokens, requests = n,

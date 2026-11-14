@@ -55,6 +55,15 @@ Use UTF-8 CSV or TSV with a header. Comma, semicolon and tab separators are acce
 
 Use `study = earlier_study` when the study definitions exist and model forecasts still need collecting. Use `run = "work/earlier_run"` when importing against a saved forecast. For between-participant data, use the group or condition column as the target ID. For within-participant data, use the stimulus column. For mixed data, use `targets = c("group", "stimulus")` to form IDs like `control_park`. Set `prefix` only if it is part of the forecast IDs.
 
+Count targets from the design of each earlier study. The rating columns in the export tell you how to map the responses.
+
+| Earlier study | Example targets | What changes when there are more items? |
+| --- | --- | --- |
+| Between participants with three conditions | `control`, `brief`, `detailed` | Add each administered condition. Three questionnaire questions scored together still give one outcome per participant. |
+| Within participants with four stimuli | `park`, `bus`, `paths`, `shade` | Add each stimulus to the wide mapping or include its ID on each row of the long file. Pool order variants if the forecast pools them. |
+| Mixed, two groups by four stimuli | Eight group and stimulus pairs | In long format each row identifies both the group and stimulus. In wide format select the group column and map all four item columns. |
+| Mixed, different stimuli per group | `control_park`, `control_bus`, `info_park` | Define only the administered pairs as targets. Use long data and omit unadministered pairs. A missing rating for an administered pair is treated according to the study's exclusion rule. |
+
 ```r
 # Already scored, long format
 response_counts("work/mixed.tsv", "work/mixed_counts.csv",
@@ -71,6 +80,32 @@ import_count_table("work/totals.tsv", "work/validated_counts.csv", run = "work/e
 
 Apply your prespecified exclusions before import. For already scored long or wide files, `drop_missing = TRUE` skips missing ratings. Counts tables have no information about how many responses were excluded. Use `attr(counts, "excluded")` to inspect exclusions returned by the scored or composite imports.
 
+For example, the below file contains a full set of target IDs for an earlier mixed study that did not show the bus proposal to the information group. The names in `earlier_study$conditions` must be `control_park`, `control_bus` and `info_park`.
+
+```text
+participant,group,stimulus,score
+p01,control,park,4
+p01,control,bus,3
+p02,info,park,5
+```
+
+Use `targets = c("group", "stimulus")` and `rating = "score"`. If different groups received different stimuli and the export is wide, reshape by the stimuli actually administered before counting. A blank in a column corresponding to an unadministered stimulus is not a response.
+
+### Ratings stored by position
+
+If columns record the first and second ratings regardless of which stimulus was shown, use the corresponding stimulus ID columns. For example, `shown_1 = "bus"` and `score_1 = 4` maps to the bus target even when another person saw the park first.
+
+```r
+long <- position_responses("work/positions.csv",
+  item_columns = c("shown_1", "shown_2"),
+  rating_columns = c("score_1", "score_2"),
+  participant = "participant", group = "group")
+response_counts(long, "work/position_counts.csv", study = earlier_study,
+  targets = c("group", "item"), drop_missing = TRUE)
+```
+
+Omit `group` and use `targets = "item"` for a within-only study. Extend both column vectors in the same order for more positions. If you have an assigned-order code but no item ID columns, use the order assignment record to identify the stimulus at each position before importing.
+
 ### Composite scores
 
 Define the mean or sum, reverse scoring and minimum number of answers with `composite_score()`, and set `study$ratings <- composite_ratings(study$composite)`. A sum uses complete responses. The same definition is used when importing raw responses against that study or its saved run. Different historical studies may use different questionnaire items and scoring. Use a separate forecast for each outcome. For externally scored measures, use a rating column and make sure the prompt and rating support represent the same score.
@@ -86,6 +121,18 @@ attr(counts, "excluded")
 ```
 
 For a long file replace `columns` with `item = "item_id", rating = "raw_rating"`. The missing-item rule is applied separately to each participant–target pair.
+
+For example, a participant can contribute three questionnaire rows (`trust`, `worry`, `clarity`) for each of four stimuli. The 12 rows become four composite scores. With another earlier project that uses two questions per stimulus, define its own two-item composite and map only those questions. For a composite measured once per participant, use only the corresponding condition as the target.
+
+### Check your mapping before fitting
+
+Compare `names(earlier_study$conditions)` with the target IDs in your counts file. For a saved run, inspect `forecast_results("work/earlier_run", show_plot = FALSE)$conditions$condition`. Inspect the number of usable ratings per target and double-check the usable counts against your survey.
+
+```r
+review_history(list(earlier_project = history_project(study = earlier_study, counts = counts)))
+```
+
+For a saved run, replace `study = earlier_study` with `run = "work/earlier_run"`. Every forecast target needs at least one usable rating. For duplicate records in already scored exports, check the participant and target key before counting. Keep the counts filename when resuming a run with the same inputs. When the survey or mapping changes, write a new counts file and use it in the next forecast.
 
 ## Assemble historical projects
 

@@ -4,7 +4,9 @@ Use this guide to forecast the distribution of ratings in a planned study when y
 
 ## 1. Set up R and the models
 
-Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
+Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
+
+For a first run with synthetic inputs, go straight to [the complete practice run](#try-the-whole-workflow-without-a-model-or-api-key). It starts from this download and needs only the R package `jsonlite`.
 
 1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) · [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
@@ -156,11 +158,13 @@ Earlier projects do not have to match the new study or each other. Keep each pro
 | `earlier_within` | 3 items, pooled over assigned orders | 1–7 | Name the rating column for each item; keep one response per participant and item. |
 | `earlier_mixed` | 2 groups × 2 items, pooled over order within each group | 0–10 | Join the group and item codes; keep one response per participant and item. |
 
+The numbers above are examples. Map as many stimulus IDs as the earlier study used. In a mixed design the targets are the administered group and stimulus pairs. Questionnaire items that form a composite map to one score per participant and target. See the [import examples](Survey_and_run_review.md#import-survey-files) for uneven layouts and all supported formats.
+
 For each project, choose the route below that matches what you have. You can mix routes in a single forecast.
 
 #### A. You already have the model forecasts
 
-Use the **run folder** from the earlier forecast, the one containing `target/inputs/` and `forecast/`. If you already have a counts CSV with columns `condition,rating,count`, use it directly. Otherwise create it from the earlier project's responses:
+Use the **run folder** from the earlier forecast, the one containing `target/inputs/` and `forecast/`. If you have tabulated counts, check and convert them with `import_count_table()` using `condition,rating,count`. Otherwise create it from the earlier project's responses:
 
 ```r
 # Group and Score are columns in the earlier project's response export.
@@ -202,7 +206,7 @@ response_counts(
 )
 ```
 
-**Earlier within-participant study.** The export has one row per participant, with scores in columns `Q1`, `Q2`, and `Q3` for the same three items regardless of presentation order. If your export uses columns for *positions* rather than item identities, relabel each score by the item actually shown before using the helper. This example uses three cyclic orders with equal assignment; pass your actual `orders` and `weights` if they differ.
+**Earlier within-participant study.** The export has one row per participant, with scores in columns `Q1`, `Q2`, and `Q3` for the same three items regardless of presentation order. If your export uses columns for *positions* rather than item identities, use `position_responses()` to pair each score with the item actually shown. See [the position-column example](Survey_and_run_review.md#ratings-stored-by-position). This example uses three cyclic orders with equal assignment; pass your actual `orders` and `weights` if they differ.
 
 ```r
 within_items <- list(
@@ -286,10 +290,6 @@ combined_history <- combine_history_runs(
 
 Run this once in the Console after making the part files. On later sessions use `history_project(run = "work/prior_combined", counts = "work/prior_combined/target_counts.csv")` in the history list. Use distinct target and contrast names across the parts. Parts have equal relative weight by default; use `weights` if the original analysis specified a different weighting. Each part keeps its scale and its own contrasts. The tool does not compare means across incompatible scales. Keep unadministered group-by-item combinations out of the study definitions and counts.
 
-#### C. Combine saved parts of the same project
-
-Use `combine_history_runs()` and add its return value as one entry in `history`. The parts may have different scales and must have different target and contrast IDs. Call `review_history(history)` to inspect the usable counts and exclusions. See [the R example](Survey_and_run_review.md#assemble-historical-projects).
-
 #### Register the projects and check the preview
 
 After generating the counts files, replace `history <- NULL` in the new study file. Each list name is a project ID. The condition IDs in the historical projects must be distinct from those in the new study. This example reuses the between forecasts and generates the other two sets from their study definitions:
@@ -359,14 +359,30 @@ You can also import an existing survey directly. The [R import examples](Survey_
 From the RStudio Console, run:
 
 ```r
+# Install once if needed.
+if (!requireNamespace("jsonlite", quietly = TRUE)) {
+  install.packages("jsonlite", repos = "https://cloud.r-project.org")
+}
 source("src/R/practice.R")
-example_run <- run_practice("with")
-example_results <- forecast_results(example_run)
+example_run <- run_practice("with", provider = "openai")
+example_results <- forecast_results(example_run, show_plot = FALSE)
+example_results$figure
+
+# Read the separate synthetic survey created after saving the forecast.
+practice_counts <- response_counts(
+  file.path(dirname(example_run), "target_responses.csv"),
+  file.path(example_run, "target_counts.csv"),
+  run = example_run
+)
+practice_scores <- evaluate_forecast(example_run, practice_counts)
+read.csv(file.path(practice_scores, "summary.csv"))
 ```
 
-The example starts with three synthetic response exports: between (2 groups, 1–5), within (3 items, 1–7) and mixed (2 groups × 2 items, 0–10). The R code converts those exports to counts, runs the eight forecast sources using synthetic model responses, and fits the calibration on the three earlier projects. The new three-condition study has no observed responses in this run. In the output, `historical_projects` is 3.
+The example starts with three synthetic response exports: between (2 groups, 1–5), within (3 items, 1–7) and mixed (2 groups × 2 items, 0–10). The R code converts those exports to counts, runs the eight forecast sources using synthetic model responses, and fits the calibration on the three earlier projects. Only the three earlier projects are used to fit the calibration. In the output, `historical_projects` is 3.
 
-The Console prints where the results are saved. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts, then replace the historical study definitions and their response paths. Use new counts filenames so R builds counts from your exports. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
+To inspect the three historical exports and their counts, run `list.files(file.path(dirname(example_run), "example_responses"), full.names = TRUE)`. The files named `*_responses.csv` are the raw examples and the files named `*_counts.csv` are the corresponding counts. Open `edit_my_study.R` in the same practice folder to see the three column mappings in one script.
+
+Open the PNG at the path in `example_results$figure`. The evaluation uses six synthetic responses per target. To repeat the exercise, start again from `run_practice()` to create a new output folder. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts, then replace the historical study definitions and their response paths. Use new counts filenames so R builds counts from your exports. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
 
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |

@@ -4,7 +4,9 @@ Use this guide to forecast the distribution of ratings in a planned study when y
 
 ## 1. Set up R and the models
 
-Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
+Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
+
+For a first run with synthetic inputs, go straight to [the complete practice run](#try-the-whole-workflow-without-a-model-or-api-key). It starts from this download and needs only the R package `jsonlite`.
 
 1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) · [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
@@ -191,14 +193,28 @@ You can also import an existing survey directly. The [R import examples](Survey_
 From the RStudio Console, run:
 
 ```r
+# Install once if needed.
+if (!requireNamespace("jsonlite", quietly = TRUE)) {
+  install.packages("jsonlite", repos = "https://cloud.r-project.org")
+}
 source("src/R/practice.R")
-example_run <- run_practice("without")
-example_results <- forecast_results(example_run)
+example_run <- run_practice("without", provider = "openai")
+example_results <- forecast_results(example_run, show_plot = FALSE)
+example_results$figure
+
+# Read the separate synthetic survey created after saving the forecast.
+practice_counts <- response_counts(
+  file.path(dirname(example_run), "target_responses.csv"),
+  file.path(example_run, "target_counts.csv"),
+  run = example_run
+)
+practice_scores <- evaluate_forecast(example_run, practice_counts)
+read.csv(file.path(practice_scores, "summary.csv"))
 ```
 
 The three image conditions use synthetic model responses for the full set of forecast instructions. The R code reconstructs the moment-based forecasts and runs the fixed calibration rule. No human ratings or historical project are supplied.
 
-The Console prints where the results are saved. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
+Open the PNG at the path in `example_results$figure`. The evaluation uses six synthetic responses per target. To repeat the exercise, start again from `run_practice()` to create a new output folder. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
 
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
