@@ -44,6 +44,8 @@ In the RStudio **Console**, install the two R packages once:
 install.packages(c("curl", "jsonlite"), repos = "https://cloud.r-project.org")
 ```
 
+This prospective R workflow uses the final settings for calibration with access to human data in the manuscript (Methods and Supplementary Information §3.3 and Table 10). Each model family is calibrated separately. Figure 2 also reports a project-excluded benchmark with fold-specific settings.
+
 ## 2. Earlier projects for calibration
 
 Start with one file per earlier project or part. For each file, identify the participant, condition or group, stimulus, and scored response or raw question columns. Compare those columns with the targets in the saved forecast or in your definition of that earlier study. Load the helpers and create your local working folder:
@@ -53,12 +55,35 @@ source("src/R/automate.R")
 dir.create("work", showWarnings = FALSE)
 ```
 
-The sections below show how to map the file, prepare the model forecasts and put the resulting projects in `history`. You can complete this preparation before defining the new study.
+Calibration uses the **errors of eight matching model forecasts on earlier projects**. Each earlier project supplies both its human response distributions and the model predictions for the same outcomes.
 
+| What you have for an earlier project | What to do |
+| --- | --- |
+| Survey export or rating counts and a matching saved model run | Link them below. The saved run supplies the scale, targets, contrasts and model predictions. |
+| Survey export and original materials, with forecasts still to collect | Define the earlier study once so that the models can forecast what participants saw and rated. Use [route B](#b-define-an-earlier-study-and-collect-its-model-forecasts). |
+| Survey export alone, with neither matching forecasts nor the materials to generate them | Follow the without-human-data guide for the new forecast. |
 
-Keep the new project entirely out of the historical inputs. For each earlier project, prepare **the eight model forecast sources and the observed rating counts for the same targets**. Use the same model family and forecast procedure as for the new study. A final calibrated figure, a table of means and SDs, or a paper reporting only an effect size cannot replace these inputs.
+#### Connect a dataset and a matching saved run
 
-Earlier projects do not have to match the new study or each other. Keep each project's own population, materials, questions, rating scale, orders and planned contrasts. Use one entry in `history` per separate project, with a separate counts file for each. A project with more items or respondents does not receive more total weight in fitting simply because it is larger. Within each project, the fitting retains the relative weights of its targets and contrasts. The guide's template uses equal target weights by default.
+Use the folder that contains the earlier run's `target/inputs/`. For a CSV or TSV with one scored row per response, specify the target and score columns.
+
+```r
+history <- list(
+  earlier_between = history_from_responses(
+    run = "work/earlier_between_run",
+    data = "work/earlier_between_responses.csv",
+    file = "work/earlier_between_counts.csv",
+    targets = "Group", rating = "Score", prefix = "hb"
+  )
+)
+review_history(history)
+```
+
+Here `control` and `message` map to `hb_control` and `hb_message`. Omit the prefix if the codes already match. For a mixed-design file with two ID columns, use `targets = c("Group", "Item")` in that order. For a table with `condition,rating,count`, use `format = "counts"` and omit the column mapping. The saved inputs include the six direct forecasts plus the two reconstructions or the predicted moments used to compute them. Published means, SDs, an effect size or one final calibrated forecast alone do not supply the eight source-specific errors.
+
+Run the import once. In `work/history_setup.R`, use `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")` as the list entry in later sessions. Use one entry per independent project. Define the study you want to forecast separately in step 3.
+
+Earlier projects can differ in design and measurement. When matching model forecasts are saved, use the earlier design to map the response columns to the saved targets. Re-enter study materials and presentation orders only if you need to collect the earlier model forecasts. Use one entry in `history` per separate project, with a separate counts file for each. A project with more items or respondents does not receive more total weight in fitting simply because it is larger. Within each project, the fitting retains the relative weights of its targets and contrasts. The guide's template uses equal target weights by default.
 
 | Example earlier project | Forecast targets | Rating scale | How to prepare responses |
 | --- | --- | --- | --- |
@@ -67,6 +92,21 @@ Earlier projects do not have to match the new study or each other. Keep each pro
 | `earlier_mixed` | 2 groups × 2 items, pooled over order within each group | 0–10 | Join the group and item codes; keep one response per participant and item. |
 
 The numbers above are examples. Map as many stimulus IDs as the earlier study used. In a mixed design the targets are the administered group and stimulus pairs. Questionnaire items that form a composite map to one score per participant and target. See the [import examples below](#match-the-export-to-the-earlier-study) for uneven layouts and all supported formats.
+
+#### Preserve recorded SDs when reusing published results
+
+R computes the observed SD from the rating frequencies by default. If an earlier project recorded SDs using its own convention, pass those values in original rating units as `observed_sd`, named by saved target ID. The benchmark uses the recorded SD for each earlier target. For example:
+
+```r
+earlier_project <- history_project(
+  run = "work/earlier_between_run",
+  counts = "work/earlier_between_counts.csv",
+  observed_sd = c(hb_control = 0.96, hb_message = 1.08)
+)
+```
+
+Replace these illustrative numbers with SDs calculated on the same cases and scores as the counts. Add this entry to `history`. You can also pass `observed_sd` to `history_from_responses()`. For a combined project, attach the named SDs for all applicable parts to the combined entry, for example `combined_history$observed_sd <- c(part1_control = 0.96, part2_control = 1.08)`. Retain this setting in the study script when resuming. Counts are still needed to calculate distribution errors, even when means and SDs are available.
+
 
 ### Match the export to the earlier study
 

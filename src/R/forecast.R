@@ -76,7 +76,7 @@ read_prediction <- function(path, d) {
   }), d$ids)
 }
 
-run_forecast <- function(...) {
+run_forecast <- function(..., observed_sd = NULL) {
   args <- as.character(c(...))
   if (length(args) < 3L) {
     stop(paste("Use one of the following commands:",
@@ -104,6 +104,9 @@ run_forecast <- function(...) {
   } else if (mode == "with" && length(args) %% 2L == 1L) {
     directories <- args[seq_len((length(args) - 3L) / 2L) * 2L + 2L]
     count_files <- args[seq_len((length(args) - 3L) / 2L) * 2L + 3L]
+    if (!is.null(observed_sd) && (!is.list(observed_sd) || length(observed_sd) != length(directories))) {
+      stop("Supply one observed SD entry per historical project, using NULL for defaults.")
+    }
     if (anyDuplicated(normalizePath(c(args[2], directories), mustWork = TRUE)) ||
         anyDuplicated(normalizePath(count_files, mustWork = TRUE))) {
       stop("Supply separate input directories and counts for each historical project.")
@@ -113,6 +116,11 @@ run_forecast <- function(...) {
       if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap.")
       list(design = h, observed = read_observed(counts, h))
     }, directories, count_files)
+    if (!is.null(observed_sd)) {
+      for (i in seq_along(projects)) {
+        projects[[i]]$observed_sd <- normalize_observed_sd(observed_sd[[i]], projects[[i]]$design)
+      }
+    }
     fitted <- fit_external_history(projects)
     p <- with_history(d, fitted)
     open_output(out)

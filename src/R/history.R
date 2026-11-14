@@ -152,6 +152,20 @@ import_count_table <- function(data, file, study = NULL, run = NULL) {
   invisible(file)
 }
 
+# Pair a scored survey export or a counts table with the matching saved model run.
+history_from_responses <- function(run, data, file, format = c("responses", "counts"),
+                                   targets = "condition", rating = "rating",
+                                   prefix = NULL, drop_missing = FALSE, observed_sd = NULL) {
+  format <- match.arg(format)
+  counts <- if (format == "counts") {
+    import_count_table(data, file, run = run)
+  } else {
+    response_counts(data, file, run = run, targets = targets, rating = rating,
+                    prefix = prefix, drop_missing = drop_missing)
+  }
+  history_project(counts = counts, run = run, observed_sd = observed_sd)
+}
+
 # Join separate runs from the same project into one historical input directory.
 # Each run keeps its own rating support and contrasts. Relative run weights are explicit.
 combine_history_runs <- function(runs, counts, output, weights = rep(1, length(runs))) {

@@ -34,6 +34,8 @@ use_openai_key()
 
 The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. With this route, OpenAI receives the study materials and any images specified in the study file. Historical and target human ratings are not sent to the provider. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
+This prospective R workflow uses the final fixed rule for calibration without access to human data in the manuscript (Methods and Supplementary Information §3.2 and Table 10). Figure 2 also reports a project-excluded benchmark with fold-specific settings.
+
 ## 2. Define the planned study
 
 In the RStudio **Console**, run:

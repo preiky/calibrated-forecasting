@@ -256,6 +256,16 @@ read_observed <- function(path, d) {
 
 wasserstein <- function(x, a, b) sum(diff(x) * abs(head(cumsum(a - b), -1)))
 
+normalize_observed_sd <- function(sd, design) {
+  if (is.null(sd)) return(NULL)
+  if (!is.numeric(sd) || !length(sd) || is.null(names(sd)) || anyDuplicated(names(sd)) ||
+      !all(names(sd) %in% design$ids) || any(!is.finite(sd) | sd < 0)) {
+    stop("Supply observed SDs as nonnegative finite values named by historical target ID.")
+  }
+  spans <- vapply(design$ratings[design$ids], function(x) diff(range(x)), 0.0)
+  sd / unname(spans[match(names(sd), design$ids)])
+}
+
 # Pool whole historical projects while retaining relative weights inside each project.
 fit_external_history <- function(projects) {
   if (!length(projects)) return(fit_history())
@@ -270,6 +280,10 @@ fit_external_history <- function(projects) {
   }
   observed <- setNames(unlist(lapply(projects, function(p) unname(p$observed)),
                               recursive = FALSE), ids)
+  sd_overrides <- unlist(lapply(seq_along(projects), function(i) {
+    sd <- projects[[i]]$observed_sd
+    if (!is.null(sd)) setNames(sd, paste0(i, ":", names(sd)))
+  }))
   groups <- unlist(lapply(seq_along(designs), function(i) {
     paste0(i, ":", designs[[i]]$groups)
   }), use.names = FALSE)
@@ -289,12 +303,12 @@ fit_external_history <- function(projects) {
                              groups = groups, C = C,
                              target_weights = unit_weights("target_weights"),
                              contrast_weights = unit_weights("contrast_weights")),
-                        observed)
+                        observed, sd_overrides)
   fitted$projects <- length(projects)
   fitted
 }
 
-fit_history <- function(h = NULL, observed = NULL) {
+fit_history <- function(h = NULL, observed = NULL, observed_sd = NULL) {
   weights <- setNames(rep(1 / 8, 8), sources)
   if (is.null(h)) return(list(weights = weights, bias = 0, ratio = 1, gain = 1, groups = 0L, projects = 0L))
   group_count <- length(unique(h$groups))
@@ -304,6 +318,7 @@ fit_history <- function(h = NULL, observed = NULL) {
     id <- h$ids[i]
     sqrt(sum(observed[[id]] * (h$x[[id]] - human_mean[i])^2))
   }, 0.0)
+  if (length(observed_sd)) human_sd[match(names(observed_sd), h$ids)] <- observed_sd
   w1 <- vapply(seq_along(sources), function(j) {
     target <- vapply(h$ids, function(id) {
       wasserstein(h$x[[id]], h$bank[[id]][j, ], observed[[id]])

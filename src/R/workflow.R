@@ -28,13 +28,15 @@ use_openai_key <- function() {
   invisible(TRUE)
 }
 
-history_project <- function(counts, run = NULL, study = NULL) {
+history_project <- function(counts, run = NULL, study = NULL, observed_sd = NULL) {
   if (is.null(run) == is.null(study)) stop("Supply a saved run folder or an earlier study, not both.")
-  if (is.null(study)) {
+  project <- if (is.null(study)) {
     list(directory = file.path(run, "target", "inputs"), counts = counts, runs = run)
   } else {
     list(study = study, counts = counts)
   }
+  if (!is.null(observed_sd)) project$observed_sd <- observed_sd
+  project
 }
 
 read_forecast_table <- function(path) {

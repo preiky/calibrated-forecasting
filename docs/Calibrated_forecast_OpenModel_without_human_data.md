@@ -36,6 +36,8 @@ In the RStudio **Console**, install the two R packages once:
 install.packages(c("curl", "jsonlite"), repos = "https://cloud.r-project.org")
 ```
 
+This prospective R workflow uses the final fixed rule for calibration without access to human data in the manuscript (Methods and Supplementary Information §3.2 and Table 10). Figure 2 also reports a project-excluded benchmark with fold-specific settings.
+
 ## 2. Define the planned study
 
 In the RStudio **Console**, run:

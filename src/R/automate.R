@@ -300,7 +300,10 @@ run_study <- function(study, provider = c("ollama", "openai"),
         stop("Use distinct target and historical condition IDs for ", id, ".")
       }
       read_observed(counts, design)
-      list(spec = spec, files = files, counts = counts, checksums = tools::md5sum(c(files, counts)))
+      normalize_observed_sd(entry$observed_sd, design)
+      project <- list(spec = spec, files = files, counts = counts, checksums = tools::md5sum(c(files, counts)))
+      if (!is.null(entry$observed_sd)) project$observed_sd <- entry$observed_sd
+      project
     }), ids)
     input_paths <- unlist(lapply(historical, function(project) c(project$files, project$counts)),
                           use.names = FALSE)
@@ -387,7 +390,8 @@ run_study <- function(study, provider = c("ollama", "openai"),
 
   stage <- tempfile("forecast-", tmpdir = output)
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
-  do.call(run_forecast, as.list(c(calibration, target_inputs, stage, history_args)))
+  do.call(run_forecast, c(as.list(c(calibration, target_inputs, stage, history_args)),
+    list(observed_sd = lapply(historical, function(project) project$observed_sd))))
   if (!file.rename(stage, final)) stop("Could not move the forecast to ", final, ".")
   message("Final forecast saved in ", final, ".")
   invisible(final)

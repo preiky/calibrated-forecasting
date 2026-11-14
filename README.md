@@ -1,6 +1,6 @@
 # Calibrated forecasting
 
-Choose the guide for your model family and whether you have historical human responses. Each guide covers study design, model requests, calibration and evaluation in R.
+Choose the guide for your model family and whether you have earlier human responses paired with matching model forecasts. Each guide covers study design, model requests, calibration and evaluation in R.
 
 | Model family | With historical human data | Without human data |
 | --- | --- | --- |
