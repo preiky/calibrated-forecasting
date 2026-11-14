@@ -31,7 +31,7 @@ use_openai_key <- function() {
 history_project <- function(counts, run = NULL, study = NULL) {
   if (is.null(run) == is.null(study)) stop("Supply a saved run folder or an earlier study, not both.")
   if (is.null(study)) {
-    list(directory = file.path(run, "target", "inputs"), counts = counts)
+    list(directory = file.path(run, "target", "inputs"), counts = counts, runs = run)
   } else {
     list(study = study, counts = counts)
   }

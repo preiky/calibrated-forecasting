@@ -96,6 +96,34 @@ response_counts <- function(data, file, study = NULL, run = NULL, rating = "rati
     tabulate(match(id[missing], ids), nbins = length(ids)), ids)))
 }
 
+# Check counts exported by another program, then save a standard counts file.
+import_count_table <- function(data, file, study = NULL, run = NULL) {
+  if (is.null(study) == is.null(run)) stop("Supply exactly one of study and run.")
+  if (file.exists(file)) stop("The counts file already exists: ", file)
+  counts <- response_table(data)
+  if (!identical(names(counts), c("condition", "rating", "count"))) {
+    stop("Use columns condition, rating and count in that order.")
+  }
+  if (isTRUE(attr(counts, "decimal_comma"))) counts$rating <- sub(",", ".", counts$rating, fixed = TRUE)
+  counts$rating <- suppressWarnings(as.numeric(counts$rating))
+  counts$count <- suppressWarnings(as.numeric(counts$count))
+  if (any(!is.finite(counts$rating)) || any(!is.finite(counts$count))) {
+    stop("Use finite numeric rating and count values.")
+  }
+  design <- if (is.null(study)) load_design(file.path(run, "target", "inputs")) else {
+    ids <- names(study$conditions)
+    scales <- setNames(rep(list(study$ratings), length(ids)), ids)
+    list(ids = ids, ratings = scales, x = scales)
+  }
+  dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+  stage <- tempfile("counts-", tmpdir = dirname(file))
+  on.exit(unlink(stage))
+  write.csv(counts, stage, row.names = FALSE)
+  read_observed(stage, design)
+  if (!file.rename(stage, file)) stop("Could not save the checked counts.")
+  invisible(file)
+}
+
 # Join separate runs from the same project into one historical input directory.
 # Each run keeps its own rating support and contrasts. Relative run weights are explicit.
 combine_history_runs <- function(runs, counts, output, weights = rep(1, length(runs))) {
@@ -144,5 +172,8 @@ combine_history_runs <- function(runs, counts, output, weights = rep(1, length(r
   }
   write.csv(do.call(rbind, observed), file.path(stage, "target_counts.csv"), row.names = FALSE)
   if (!file.rename(stage, output)) stop("Could not save the combined history folder.")
-  history_project(run = output, counts = file.path(output, "target_counts.csv"))
+  project <- history_project(run = output, counts = file.path(output, "target_counts.csv"))
+  project$runs <- runs
+  project$excluded <- unlist(lapply(unname(counts), attr, which = "excluded"))
+  project
 }

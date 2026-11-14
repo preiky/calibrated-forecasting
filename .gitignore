@@ -10,3 +10,16 @@
 .env.*
 __pycache__/
 .Renviron
+
+/app.R
+/browser_app.R
+/export_browser_app.R
+/start_app.R
+/start_manual_practice.R
+/src/R/app_*.R
+/src/R/manual_practice.R
+/src/R/factorial_example.R
+/docs/Browser_demo.md
+/docs/Shiny_app_walkthrough.md
+/docs/assets/shiny-manual/
+/docs/assets/shiny-walkthrough/

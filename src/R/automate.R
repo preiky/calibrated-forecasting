@@ -7,6 +7,17 @@ source("src/R/design.R")
 source("src/R/workflow.R")
 source("src/R/history.R")
 source("src/R/composite.R")
+source("src/R/review.R")
+
+forecast_model_request <- function(path, provider, kind, ratings, attachment, model = NULL,
+                                   temperature = 1, max_output_tokens = 4096L) {
+  prompt <- paste(readLines(path, encoding = "UTF-8"), collapse = "\n")
+  if (kind != "decision") prompt <- paste(prompt, "Return JSON matching the response schema.", sep = "\n")
+  if (is.null(model)) {
+    model <- default_forecast_models(provider)[[if (kind == "decision") "decision" else "generative"]]
+  }
+  provider_request(provider, model, kind, prompt, ratings, attachment, temperature, max_output_tokens)
+}
 
 study_spec <- function(study, provider) {
   if (!is.list(study) || !is.list(study$conditions)) stop("Define a study and its named conditions.")
@@ -158,12 +169,9 @@ collect_study_forecasts <- function(spec, root, provider, models, repetitions, t
     files <- c(D.A = "01_D.A", G.A = "02_G.A", D.R = "03_D.R", G.R = "04_G.R",
                D.P = "05_D.P", G.P = "06_G.P", moments = "07_mean_SD")
     one <- function(source, kind, repetition = NULL) {
-      prompt <- paste(readLines(file.path(packet, paste0(files[[source]], ".txt")),
-                                encoding = "UTF-8"), collapse = "\n")
-      if (kind != "decision") prompt <- paste(prompt, "Return JSON matching the response schema.", sep = "\n")
       model <- if (kind == "decision") models[["decision"]] else models[["generative"]]
-      request <- provider_request(provider, model, kind, prompt, study$ratings, attachment,
-                                  temperature, max_output_tokens)
+      request <- forecast_model_request(file.path(packet, paste0(files[[source]], ".txt")),
+        provider, kind, study$ratings, attachment, model, temperature, max_output_tokens)
       slot <- files[[source]]
       if (!is.null(repetition)) slot <- paste0(slot, "_", sprintf("%03d", repetition))
       read_request(responses, slot, request, provider, kind, study$ratings, key, transport)
@@ -266,6 +274,22 @@ run_study <- function(study, provider = c("ollama", "openai"),
         scales <- setNames(rep(list(spec$study$ratings), length(spec$ids)), spec$ids)
         design <- list(ids = spec$ids, ratings = scales, x = scales)
       } else {
+        for (run in entry$runs) {
+          if (isTRUE(execute) && identical(transport, forecast_http) &&
+              (file.exists(file.path(run, ".synthetic-example")) ||
+               file.exists(file.path(run, ".manual-practice")))) {
+            stop("Use a real forecast run for historical project ", id, ".")
+          }
+          plan_file <- file.path(run, "study_plan.rds")
+          if (!file.exists(plan_file)) next
+          saved <- readRDS(plan_file)
+          if (identical(saved$target$study$project_id, study$project_id)) {
+            stop("The target project cannot be used as history: ", id, ".")
+          }
+          if (!identical(saved$provider, provider) || !identical(saved$models, models)) {
+            stop("Match the provider and model IDs of the saved historical run: ", id, ".")
+          }
+        }
         design <- load_design(entry$directory)
         reconstruction <- if (file.exists(file.path(entry$directory, "moments.csv"))) {
           "moments.csv"

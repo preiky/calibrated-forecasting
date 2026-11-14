@@ -128,7 +128,7 @@ For a between-participant study that crosses group instructions with separately 
 
 Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
 
-In the RStudio app, choose **Composite score from several questions** under **Outcome to forecast**. Enter each item ID and its exact question, the common integer response scale, and the scoring rule. Select a sum if all items must be answered and the original measure uses a total. For a mean, set the minimum number of answers; leaving it blank requires all items. The app calculates the allowed score values automatically. In the R script, add this after defining the study and before calling `run_study()`:
+Define the item questions, common integer scale, reverse scoring and minimum number of answers before calling `run_study()`. Use `method = "sum"` for a total that requires all items. For a mean, omit `minimum` if every item must be answered. The following code derives the allowed outcomes from the scoring rule.
 
 ```r
 study$question <- "Rate your confidence in the service you were just shown."
@@ -144,7 +144,7 @@ study$ratings <- composite_ratings(study$composite)
 
 For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
 
-When importing raw item responses, select **Unscored composite items in separate columns** or **Unscored composite items in separate rows**. The app uses the scoring rule for that dataset; earlier studies can have their own item sets and scoring rules. Data for the planned study can be imported for evaluation after the forecast is saved. See [file layouts and R import examples](Survey_and_run_review.md#composite-scores).
+Use `composite_counts()` to score raw survey items in wide or long format. It uses the scoring rule for the study or saved run you pass to it. Earlier projects can use their own item sets and scoring. Import the new study's responses for evaluation after saving the forecast. See [R import examples](Survey_and_run_review.md#composite-scores).
 
 ## 3. Run the forecast
 
@@ -156,7 +156,17 @@ source("work/my_study.R")
 
 The preview checks your inputs and shows the request count. The three image conditions above use 78 requests (9 decision and 69 generative) with the default 20 participant repetitions. Each presentation uses the full set of forecast instructions; the R script handles the individual requests. If you specify several orders, the script runs each presentation and pools the source distributions using the assignment shares before calibration.
 
-When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. Keep Ollama running while the script works. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, move the JSON file to a different filename to keep it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
+Before executing, inspect the targets, presentation weights and prompt text. R prints the image position or attachment path.
+
+```r
+head(forecast_presentations(study, history))
+preview_forecast_request(study, names(study$conditions)[1], instruction = 1,
+                         provider = provider)
+```
+
+Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. See the [R reference](Survey_and_run_review.md) for custom presentations, survey imports and recovery.
+
+When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. Keep Ollama running while the script works. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, pass its path and the run folder to `archive_forecast_response()` to preserve it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
 
 The fixed rule starts from the generative population forecast when the mean generative participant SD divided by the mean generative population SD is below 0.60. Otherwise it starts from the decision participant forecast. It requests a 10% larger contrast when at least seven of eight sources agree with the selected direction and a 5% smaller contrast otherwise. It reconciles contrasts that share conditions. It then combines the adjusted starting and maximum-entropy forecasts with weights of 75% and 25%. The output includes `selection.csv` and `adjustments.csv`.
 
@@ -175,6 +185,8 @@ forecast_counts(output)
 # Fill in target_counts.csv in the run folder before continuing.
 evaluate_forecast(output)
 ```
+
+You can also import an existing survey directly. The [R import examples](Survey_and_run_review.md#import-survey-files) cover long or wide ratings, raw composite items and tabulated counts. Use the completed `run` as the reference, then pass its observed counts to `evaluate_forecast()`.
 
 ### Try the whole workflow without a model or API key
 
@@ -198,6 +210,6 @@ The Console prints where the results are saved. Open `edit_my_study.R` one folde
 
 ![Synthetic forecast distributions and planned contrasts](assets/practice-without.png)
 
-To try the same workflow through a form, install `shiny` once with `install.packages("shiny")`, then run `source("start_app.R")`. Select **Try the synthetic example** and the calibration method. For real forecasts, the local app accepts text, images and prepared history. Use the R study file for custom order schedules or generating forecasts for earlier studies.
+For a full synthetic 2 × 3 × 4 mixed design with a composite outcome, run `source("practice_factorial.R")`. It runs both calibration modes and evaluates the saved forecasts against a separate synthetic survey. Read [the factorial walkthrough](R_factorial_walkthrough.md) to adapt it.
 
 [All four guides](../README.md)
