@@ -13,13 +13,4 @@ Download and extract the [repository ZIP](https://github.com/preiky/calibrated-f
 
 Install `curl` and `jsonlite` in R. Follow your guide to set up the models, then edit a copy of [study.R](study.R) with your population, materials, rating scale and contrasts. Check the request count and prompts before running. The forecast folder contains predicted distributions, a figure, cell means and SDs, and the planned contrasts.
 
-The [R reference](docs/Survey_and_run_review.md) covers group-specific presentation schedules, images, composite outcomes, survey formats, historical projects, request preview, recovery and evaluation. The with-data method fits on separate earlier projects with matching model forecasts. The new study's observed outcomes are used for evaluation after saving the forecast.
-
-## Try the R workflow with synthetic inputs
-
-```r
-install.packages(c("curl", "jsonlite"))
-source("practice_factorial.R")
-```
-
-The [factorial walkthrough](docs/R_factorial_walkthrough.md) runs a synthetic 2 × 3 × 4 mixed design in both calibration modes, with counterbalancing, an image, a composite outcome and a separate evaluation file. The exercises generate inputs and results under `work/`. For the shorter three-condition example, run `source("practice.R")`.
+Each guide includes a complete synthetic 2 × 3 × 4 mixed-design exercise that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.

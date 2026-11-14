@@ -144,7 +144,67 @@ study$ratings <- composite_ratings(study$composite)
 
 For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
 
-Use `composite_counts()` to score raw survey items in wide or long format. It uses the scoring rule for the study or saved run you pass to it. Earlier projects can use their own item sets and scoring. Import the new study's responses for evaluation after saving the forecast. See [R import examples](Survey_and_run_review.md#composite-scores).
+Use the same rule to score raw survey items during [evaluation](#4-inspect-and-evaluate-the-forecast).
+
+### Worked example: a 2 × 3 × 4 mixed design
+
+Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate municipal proposals.
+
+| Factor | Levels | Assignment |
+| --- | --- | --- |
+| Message frame | Plain, benefits-focused | Between participants |
+| Source | Council, independent experts, residents' association | Between participants |
+| Proposal | Park, bus routes, cycle paths, street trees | Within participants |
+
+Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../practice_factorial.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
+
+The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
+
+The script compares the two frames across all 24 cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
+
+```r
+source("practice_factorial.R")
+study <- factorial_practice_study()
+```
+
+### Other presentation layouts
+
+| Design or display | R setup |
+| --- | --- |
+| Between participants | Supply a named `list()` of conditions, each defined with `stimulus()`. |
+| Between participants with crossed factors | Use `cross_conditions(groups, items)` to cross group instructions with item materials into separate targets. |
+| Within participants, one at a time | Use `ordered_conditions(items)`. Its default cycles each item through each position. |
+| Within participants, fixed order | Use `ordered_conditions(items, orders = list(fixed = names(items)))`. |
+| Mixed, one at a time | Join one `ordered_conditions()` result per group. Give each a different `prefix`, and set `introduction`, `orders` and `weights` per group. |
+| Within or mixed, all stimuli shown together | Put the full display in each relevant target. Set its `question` to specify which stimulus is rated. Use `cross_conditions()` to add group instructions if needed. |
+| Custom presentations | Set each target's `presentations` to a named list. Each presentation has its own text, image and positive assignment weight. |
+
+For example, two weighted sequences within a group:
+
+```r
+items <- list(park = stimulus("Add a park."), bus = stimulus("Add a bus route."))
+orders <- list(park_first = c("park", "bus"), bus_first = c("bus", "park"))
+counterbalance_items(names(items), orders, weights = c(2, 1))
+ordered_conditions(items, orders, weights = c(2, 1), prefix = "control",
+                   introduction = "Consider the proposal for your town.")
+```
+
+Each order lists all items once. Here the assignment shares are 2/3 and 1/3. For a custom presentation, put the full material in each variant:
+
+```r
+custom_target <- list(
+  question = "How much do you support the proposal?",
+  presentations = list(
+    short = list(text = "Add a neighbourhood park.", weight = 2),
+    long = list(text = "Read the card.\n\n[[IMAGE]]\n\nThe park would be open to everyone.",
+                image = "docs/assets/factorial-park-card.png", weight = 1)
+  )
+)
+```
+
+Use one PNG or JPEG per presentation. Combine multiple images into a card if presented together. Use blank lines between text blocks. Put `[[IMAGE]]` once where the image belongs. OpenAI receives an image content block in that position. Ollama receives a separate attachment and the prompt marks its intended position. In sequential studies, give every earlier image a `prior_text` description via `stimulus()`. The forecast pools the order or presentation variants into a distribution for each target.
+
+Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
 
 ## 3. Run the forecast
 
@@ -164,9 +224,11 @@ preview_forecast_request(study, names(study$conditions)[1], instruction = 1,
                          provider = provider)
 ```
 
-Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. See the [R reference](Survey_and_run_review.md) for custom presentations, survey imports and recovery.
+Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#other-presentation-layouts) cover custom and simultaneous displays.
 
 When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. The API bills requests to your project. Review the planned count and the current API pricing before running. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, pass its path and the run folder to `archive_forecast_response()` to preserve it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
+
+If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script, images and historical files at their original paths when resuming.
 
 The fixed rule starts from the generative population forecast when the mean generative participant SD divided by the mean generative population SD is below 0.60. Otherwise it starts from the decision participant forecast. It requests a 10% larger contrast when at least seven of eight sources agree with the selected direction and a 5% smaller contrast otherwise. It reconciles contrasts that share conditions. It then combines the adjusted starting and maximum-entropy forecasts with weights of 75% and 25%. The output includes `selection.csv` and `adjustments.csv`.
 
@@ -186,44 +248,41 @@ forecast_counts(output)
 evaluate_forecast(output)
 ```
 
-You can also import an existing survey directly. The [R import examples](Survey_and_run_review.md#import-survey-files) cover long or wide ratings, raw composite items and tabulated counts. Use the completed `run` as the reference, then pass its observed counts to `evaluate_forecast()`.
+You can also convert a survey export directly. Use `response_counts()` for scores in long format or `composite_counts()` for raw questionnaire items. For example, if each row contains a participant, a forecast target and three question columns, the following code applies the saved scoring rule.
+
+```r
+observed <- composite_counts(
+  "work/new_study_responses.csv", "work/new_study_counts.csv",
+  run = output, participant = "participant", targets = "condition",
+  columns = c(support = "Q1", worry = "Q2", accept = "Q3")
+)
+scores <- evaluate_forecast(output, counts = observed, output = file.path(output, "evaluation"))
+read.csv(file.path(scores, "summary.csv"))
+```
+
+If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. Use a new output directory to repeat evaluation.
 
 ### Try the whole workflow without a model or API key
 
-From the RStudio Console, run:
+Run this in the R Console from the downloaded project.
 
 ```r
-# Install once if needed.
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
   install.packages("jsonlite", repos = "https://cloud.r-project.org")
 }
-source("src/R/practice.R")
-example_run <- run_practice("without", provider = "openai")
-example_results <- forecast_results(example_run, show_plot = FALSE)
-example_results$figure
+source("practice_factorial.R")
+runs <- factorial_practice(calibration = "without", provider = "openai")
+run <- runs[["without"]]
 
-# Read the separate synthetic survey created after saving the forecast.
-practice_counts <- response_counts(
-  file.path(dirname(example_run), "target_responses.csv"),
-  file.path(example_run, "target_counts.csv"),
-  run = example_run
-)
-practice_scores <- evaluate_forecast(example_run, practice_counts)
-read.csv(file.path(practice_scores, "summary.csv"))
+results <- forecast_results(run, show_plot = FALSE)
+head(results$conditions)
+results$contrasts
+results$figure
+read.csv(file.path(run, "scores", "summary.csv"))
 ```
 
-The three image conditions use synthetic model responses for the full set of forecast instructions. The R code reconstructs the moment-based forecasts and runs the fixed calibration rule. No human ratings or historical project are supplied.
+Expect 768 simulated requests across the 96 presentations. Each presentation needs six individual requests and two generative participant draws for this exercise.
 
-Open the PNG at the path in `example_results$figure`. The evaluation uses six synthetic responses per target. To repeat the exercise, start again from `run_practice()` to create a new output folder. Open `edit_my_study.R` one folder above the printed `run/` folder to start from the example. Replace the target materials, scale and contrasts. Set your provider and preview with `execute <- FALSE` before running for real. The example figures and synthetic inputs are for practice only.
-
-| Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
-| --- | ---: | ---: | ---: |
-| Degree − no degree | 9.43 | 17.91 | 0.53 |
-| Degree with explanation − no degree | 10.47 | 17.90 | 0.59 |
-| Average of the two degree conditions − no degree | 9.95 | 17.89 | 0.56 |
-
-![Synthetic forecast distributions and planned contrasts](assets/practice-without.png)
-
-For a full synthetic 2 × 3 × 4 mixed design with a composite outcome, run `source("practice_factorial.R")`. It runs both calibration modes and evaluates the saved forecasts against a separate synthetic survey. Read [the factorial walkthrough](R_factorial_walkthrough.md) to adapt it.
+The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
 
 [All four guides](../README.md)

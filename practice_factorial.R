@@ -1,10 +1,8 @@
-# Run from the project folder with Rscript practice_factorial.R or source this file.
+# Source this file from the project folder, then call factorial_practice().
 # Responses and forecast outputs are generated under work/.
 source("src/R/practice.R")
 
-factorial_practice <- function(directory = tempfile("factorial-", tmpdir = "work")) {
-  if (file.exists(directory)) stop("Use a new practice output directory.")
-  dir.create(directory, recursive = TRUE)
+factorial_practice_study <- function() {
   proposals <- list(
     parks = stimulus("Read the proposal card.\n\n[[IMAGE]]\n\nThe park would be open to everyone.",
       image = "docs/assets/factorial-park-card.png",
@@ -30,26 +28,38 @@ factorial_practice <- function(directory = tempfile("factorial-", tmpdir = "work
   score <- composite_score(c(support = "How much do you support this proposal?",
     worry = "How worried are you about this proposal?",
     accept = "How acceptable do you find this proposal?"), 1:5, reverse = "worry", minimum = 2)
-  study <- list(project_id = "municipal_proposals",
+  list(project_id = "municipal_proposals",
     population = "Adults aged 18 to 85 living in Sweden", question = "Rate the proposal you have just seen.",
     anchors = "1 = Not at all; 5 = Very much", composite = score, ratings = composite_ratings(score),
     conditions = conditions, contrasts = contrast)
+}
 
+factorial_practice <- function(calibration = c("without", "with"),
+                               provider = c("ollama", "openai"),
+                               directory = tempfile("factorial-", tmpdir = "work")) {
+  calibration <- match.arg(calibration, several.ok = TRUE)
+  provider <- match.arg(provider)
+  if (file.exists(directory)) stop("Use a new practice output directory.")
+  dir.create(directory, recursive = TRUE)
+  study <- factorial_practice_study()
   # Three separate earlier projects use their own designs and scoring.
-  history <- practice_history(practice_studies(), file.path(directory, "earlier_responses"))
-  print(review_history(history), row.names = FALSE)
-  runs <- setNames(file.path(directory, c("without", "with")), c("without", "with"))
+  history <- NULL
+  if ("with" %in% calibration) {
+    history <- practice_history(practice_studies(), file.path(directory, "earlier_responses"))
+    print(review_history(history), row.names = FALSE)
+  }
+  runs <- setNames(file.path(directory, calibration), calibration)
   for (mode in names(runs)) {
     earlier <- if (mode == "with") history else NULL
-    run_study(study, "ollama", mode, runs[[mode]], 2L, history = earlier, execute = FALSE)
+    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = FALSE)
     set.seed(3812)
-    run_study(study, "ollama", mode, runs[[mode]], 2L, history = earlier, execute = TRUE,
+    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = TRUE,
       transport = practice_transport)
     writeLines("Synthetic practice run", file.path(runs[[mode]], ".synthetic-example"))
   }
 
   # Generate the new study's synthetic questionnaire export after both forecasts are saved.
-  responses <- do.call(rbind, lapply(names(conditions), function(id) {
+  responses <- do.call(rbind, lapply(names(study$conditions), function(id) {
     support <- pmin(5, c(2, 3, 3, 4, 4, 2) + startsWith(id, "benefits_"))
     data.frame(participant = paste(sub("_[^_]+$", "", id), 1:6, sep = "_"), condition = id,
       support = support, worry = c(6 - support[1:5], NA), accept = c(3, 3, 4, 4, NA, NA))
@@ -64,5 +74,3 @@ factorial_practice <- function(directory = tempfile("factorial-", tmpdir = "work
   invisible(runs)
 }
 
-practice_runs <- factorial_practice()
-print(practice_runs)
