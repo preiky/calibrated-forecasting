@@ -230,13 +230,23 @@ without_history <- function(d) {
 
 read_observed <- function(path, d) {
   observed <- read_table(path, c("condition", "rating", "count"), "condition")
-  stopifnot(setequal(observed$condition, d$ids), all(observed$count >= 0),
-            all(observed$count == floor(observed$count)),
-            !anyDuplicated(observed[c("condition", "rating")]))
+  missing <- setdiff(d$ids, observed$condition)
+  unexpected <- setdiff(observed$condition, d$ids)
+  if (length(missing) || length(unexpected)) {
+    stop("The observed counts must match the forecast targets.",
+         if (length(missing)) paste0(" Missing: ", paste(missing, collapse = ", "), "."),
+         if (length(unexpected)) paste0(" Unexpected: ", paste(unexpected, collapse = ", "), "."))
+  }
+  if (any(observed$count < 0 | observed$count != floor(observed$count))) {
+    stop("Observed counts must be nonnegative whole numbers.")
+  }
+  if (anyDuplicated(observed[c("condition", "rating")])) {
+    stop("Supply at most one count per forecast target and rating.")
+  }
   setNames(lapply(d$ids, function(id) {
     rows <- observed[observed$condition == id, ]
     if (!all(rows$rating %in% d$ratings[[id]]) || sum(rows$count) <= 0) {
-      stop("Invalid observed counts or scale for ", id)
+      stop("Check the rating scale and supply at least one observed response for ", id, ".")
     }
     count <- numeric(length(d$x[[id]]))
     count[match(rows$rating, d$ratings[[id]])] <- rows$count

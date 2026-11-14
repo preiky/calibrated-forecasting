@@ -162,6 +162,10 @@ combine_history_runs <- function(runs, counts, output, weights = rep(1, length(r
     stop("Supply matching run folders, counts files and positive weights in the same order.")
   }
   if (file.exists(output)) stop("Choose a new combined history folder: ", output)
+  if (anyDuplicated(normalizePath(runs, mustWork = TRUE)) ||
+      anyDuplicated(normalizePath(counts, mustWork = TRUE))) {
+    stop("Use a separate saved run and counts file for each historical part.")
+  }
   inputs <- file.path(runs, "target", "inputs")
   designs <- lapply(inputs, load_design)
   ids <- unlist(lapply(designs, function(d) d$ids), use.names = FALSE)
@@ -199,6 +203,10 @@ combine_history_runs <- function(runs, counts, output, weights = rep(1, length(r
               file.path(destination, paste0(name, ".csv")), row.names = FALSE)
   }
   write.csv(do.call(rbind, observed), file.path(stage, "target_counts.csv"), row.names = FALSE)
+  is_practice <- vapply(runs, function(run) {
+    any(file.exists(file.path(run, c(".synthetic-example", ".manual-practice"))))
+  }, logical(1))
+  if (any(is_practice)) writeLines("Contains synthetic practice inputs", file.path(stage, ".synthetic-example"))
   if (!file.rename(stage, output)) stop("Could not save the combined history folder.")
   project <- history_project(run = output, counts = file.path(output, "target_counts.csv"))
   project$runs <- runs

@@ -43,6 +43,8 @@ source("src/R/automate.R")
 open_study_file("openai", "without")
 ```
 
+If `work/my_study.R` already exists, R opens that file with its current settings. Check that `provider <- "openai"` and `calibration <- "without"` match this guide. Use a new `output` folder for a different study, calibration mode or model configuration. Run from the repository root so the relative paths resolve.
+
 In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the history and run settings at the bottom. Each block replaces the default conditions and sets the comparisons.
 
 ### Between-participant design
@@ -78,7 +80,7 @@ study$contrasts <- rbind(study$contrasts, compare_mean_sets(
 ))
 ```
 
-The first two rows compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
+The first two contrasts compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
 
 The two PNGs are included. To use your own materials, copy PNG or JPEG files into `work/` and set each `image` to its path, for example `image = "work/version_b.jpg"`. View the [degree card](assets/university-degree.png) to see what the example attaches. Omit `image` for a text-only stimulus. For an image-only stimulus, use `stimulus(image = "work/card.png")`. To show several images together, combine them into a single PNG or JPEG in the intended layout.
 
@@ -217,7 +219,16 @@ Use one PNG or JPEG per presentation. Combine multiple images into a card if pre
 
 ### Planned contrasts across multiple targets
 
-Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
+Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`.
+
+For distributions alone, supply an empty contrast table. This also turns off the default second-minus-first contrast for two targets.
+
+```r
+study$contrasts <- data.frame(
+  contrast = character(), condition = character(),
+  coefficient = numeric(), weight = numeric()
+)
+```
 
 ## 3. Preview and run the forecast
 
@@ -244,6 +255,17 @@ When the plan is correct, set `execute <- TRUE`, save the file, and run the same
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script, images and historical files at their original paths when resuming.
 
 The fixed rule starts from the generative population forecast when the mean generative participant SD divided by the mean generative population SD is below 0.60. Otherwise it starts from the decision participant forecast. It requests a 10% larger contrast when at least seven of eight sources agree with the selected direction and a 5% smaller contrast otherwise. It reconciles contrasts that share conditions. It then combines the adjusted starting and maximum-entropy forecasts with weights of 75% and 25%. The output includes `selection.csv` and `adjustments.csv`.
+
+### Troubleshoot the preview and run
+
+| What you see | What to check |
+| --- | --- |
+| R cannot open `src/R/automate.R` or the vignette image | Open the extracted project and run from its root. Use `getwd()` and `file.exists("src/R/automate.R")` to check the path. |
+| The preview rejects a study field | Replace the angle-bracket placeholders in the study template. Check that the target IDs in the contrasts exactly match `names(study$conditions)` and that all contrast coefficients sum to zero. |
+| The request count is larger than expected | Each presentation uses six requests plus the number of participant draws. Check the order-specific rows in `forecast_presentations(study, history)`. |
+| An API or local model request fails | Check the model service, model IDs and access. The error identifies the failed request. Resume from the same run folder after resolving the cause. |
+| You changed a stimulus, model or scoring rule | Preview again and use a fresh run folder so the earlier responses do not carry over. |
+
 
 ## 4. Read and evaluate the results
 
@@ -273,7 +295,7 @@ scores <- evaluate_forecast(output, counts = observed, output = file.path(output
 read.csv(file.path(scores, "summary.csv"))
 ```
 
-If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. Use a new output directory to repeat evaluation.
+If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
 ### Run the synthetic exercise
 

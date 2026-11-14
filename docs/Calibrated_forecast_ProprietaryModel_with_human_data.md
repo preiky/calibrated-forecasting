@@ -169,7 +169,15 @@ Compare `names(earlier_study$conditions)` with the target IDs in your counts fil
 review_history(list(earlier_project = history_project(study = earlier_study, counts = counts)))
 ```
 
-For a saved run, replace `study = earlier_study` with `run = "work/earlier_run"`. Every forecast target needs at least one usable rating. For duplicate records in already scored exports, check the participant and target key before counting. Keep the counts filename when resuming a run with the same inputs. When the survey or mapping changes, write a new counts file and use it in the next forecast.
+For a saved run, replace `study = earlier_study` with `run = "work/earlier_run"`. Every forecast target needs at least one usable rating. A counts table may omit individual scale points with zero responses. For duplicate records in already scored exports, check the participant and target key before counting. Keep the counts filename when resuming a run with the same inputs. When the survey or mapping changes, write a new counts file and use it in the next forecast.
+
+| Import message | What to check |
+| --- | --- |
+| Unexpected target IDs or missing targets | Inspect the exact code, column order and prefix. For a mixed design with different stimuli by group, include only the pairs that participants could see. |
+| No usable ratings for a target | Confirm that the export contains valid responses for that target and check how blanks and excluded participants were handled. |
+| Ratings outside the allowed scale | Match the earlier forecast scale and the earlier scoring rule. For multiple questionnaire questions, map the original item answers to the earlier composite definition. |
+| The counts file already exists | Keep the existing file when resuming with the same inputs. To test a new mapping, write to a new file and update `history_setup.R`. |
+
 
 For each project, choose the route below that matches what you have. You can mix routes in a single forecast.
 
@@ -188,11 +196,11 @@ response_counts(
 
 Use `prefix = "hb"` only if the saved run used IDs such as `hb_control` and the export contains `control`. If the export already uses the exact target IDs, omit `prefix`. To check the saved IDs and make a blank spreadsheet instead, run `forecast_counts("work/earlier_between_run", file = "work/earlier_between_counts.csv")`. Fill in the count for every rating, using zero for ratings nobody selected.
 
-In `work/my_study.R`, register that project with `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")`. This makes no model requests for the saved project. Check that the saved inputs came from the intended model family, model versions and settings; the counts check cannot verify those choices. Use the same response reshaping examples below for saved within and mixed runs; pass `run = "..."` in place of `study = ...`.
+In `work/history_setup.R`, register that project with `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")`. This makes no model requests for the saved project. Check that the saved inputs came from the intended model family, model versions and settings; the counts check cannot verify those choices. Use the same response reshaping examples below for saved within and mixed runs; pass `run = "..."` in place of `study = ...`.
 
 ### B. Define an earlier study and collect its model forecasts
 
-Put the definitions you need in `work/history_setup.R`. Source that file to load the definitions. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. Use names such as `earlier_between`, `earlier_within` and `earlier_mixed` for these definitions. In step 3, `study` will refer to the planned study. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
+Create `work/history_setup.R` and put the earlier study definitions in it. Use the original materials, design IDs, scale and contrasts of each earlier project. In the Console, run `source("src/R/automate.R")` and `source("work/history_setup.R")`. Run each import command once with the corresponding survey export. Add the final `history` list to the script after the counts files exist. Keeping the imports separate lets you source the script again without trying to recreate the counts. Use names such as `earlier_between`, `earlier_within` and `earlier_mixed` for these definitions. In step 3, `study` will refer to the planned study. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
 
 **Earlier between-participant study.** The export has columns `Group` (codes `control` or `message`) and `Score` (numeric ratings). Here the response code `message` maps to the forecast target `hb_message`.
 
@@ -332,6 +340,8 @@ source("src/R/automate.R")
 open_study_file("openai", "with")
 ```
 
+If `work/my_study.R` already exists, R opens that file with its current settings. Check that `provider <- "openai"` and `calibration <- "with"` match this guide. Use a new `output` folder for a different study, calibration mode or model configuration. Run from the repository root so the relative paths resolve.
+
 In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the history and run settings at the bottom. Replace `history <- NULL` with `source("work/history_setup.R")` to load the earlier projects prepared in step 2. Each block replaces the default conditions and sets the comparisons.
 
 ### Between-participant design
@@ -367,7 +377,7 @@ study$contrasts <- rbind(study$contrasts, compare_mean_sets(
 ))
 ```
 
-The first two rows compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
+The first two contrasts compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
 
 The two PNGs are included. To use your own materials, copy PNG or JPEG files into `work/` and set each `image` to its path, for example `image = "work/version_b.jpg"`. View the [degree card](assets/university-degree.png) to see what the example attaches. Omit `image` for a text-only stimulus. For an image-only stimulus, use `stimulus(image = "work/card.png")`. To show several images together, combine them into a single PNG or JPEG in the intended layout.
 
@@ -506,7 +516,16 @@ Use one PNG or JPEG per presentation. Combine multiple images into a card if pre
 
 ### Planned contrasts across multiple targets
 
-Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
+Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`.
+
+For distributions alone, supply an empty contrast table. This also turns off the default second-minus-first contrast for two targets.
+
+```r
+study$contrasts <- data.frame(
+  contrast = character(), condition = character(),
+  coefficient = numeric(), weight = numeric()
+)
+```
 
 ## 4. Preview and run the forecast
 
@@ -533,6 +552,17 @@ When the plan is correct, set `execute <- TRUE`, save the file, and run the same
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script, images and historical files at their original paths when resuming.
 
 The method gives more weight to sources with lower historical distribution and contrast errors. It fits the weights and corrections on the earlier projects, then applies the fitted weights and half of each estimated correction to the new forecasts. The output includes `weights.csv` and `corrections.csv`, which also reports the numbers of historical projects and contrast-connected groups.
+
+### Troubleshoot the preview and run
+
+| What you see | What to check |
+| --- | --- |
+| R cannot open `src/R/automate.R` or the vignette image | Open the extracted project and run from its root. Use `getwd()` and `file.exists("src/R/automate.R")` to check the path. |
+| The preview rejects a study field | Replace the angle-bracket placeholders in the study template. Check that the target IDs in the contrasts exactly match `names(study$conditions)` and that all contrast coefficients sum to zero. |
+| The request count is larger than expected | Each presentation uses six requests plus the number of participant draws. Check the order-specific rows in `forecast_presentations(study, history)`. |
+| An API or local model request fails | Check the model service, model IDs and access. The error identifies the failed request. Resume from the same run folder after resolving the cause. |
+| You changed a stimulus, model or scoring rule | Preview again and use a fresh run folder so the earlier responses do not carry over. |
+
 
 ## 5. Read and evaluate the results
 
@@ -562,7 +592,7 @@ scores <- evaluate_forecast(output, counts = observed, output = file.path(output
 read.csv(file.path(scores, "summary.csv"))
 ```
 
-If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. Use a new output directory to repeat evaluation.
+If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
 ### Run the synthetic exercise
 
