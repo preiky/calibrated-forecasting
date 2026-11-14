@@ -7,7 +7,7 @@ This guide forecasts ratings for a planned study using calibration fitted on sep
 | **Earlier projects used for calibration** | `work/history_setup.R` creates `history`. Each entry points to a saved run or a definition such as `earlier_within`. | Use each earlier project's actual groups, stimuli, presentation orders, questionnaire, scoring and scale to prepare its matching model forecasts and import its observed responses. |
 | **Planned study being forecast** | `work/my_study.R` defines `study` and loads `history`. | Use the planned design, materials, outcome and contrasts to define the new forecasts. Use responses from the planned study later to evaluate its saved forecast. |
 
-The designs can differ. In the exercise, three earlier projects supply nine historical targets across a two-group between-participant design, a three-stimulus within-participant design and a 2 × 2 mixed design. The **2 × 3 × 4 mixed design belongs to the planned study**. It defines 24 new forecast targets.
+The designs can differ. In this example, three earlier projects supply nine historical targets across a two-group between-participant design, a three-stimulus within-participant design and a 2 × 2 mixed design. The **2 × 3 × 4 mixed design belongs to the planned study**. It defines 24 new forecast targets.
 
 **In this guide**
 
@@ -19,13 +19,13 @@ The designs can differ. In the exercise, three earlier projects supply nine hist
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
 - [Preview and run](#4-preview-and-run-the-forecast)
 - [Read results and evaluate](#5-read-and-evaluate-the-results)
-- [Run the synthetic exercise and see example output](#run-the-synthetic-exercise)
+- [Run the synthetic example and inspect the results](#run-the-synthetic-example)
 
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete practice run](#run-the-synthetic-exercise). It starts from this download and needs only the R package `jsonlite`.
+For a first run with synthetic inputs, go straight to [the complete synthetic example](#run-the-synthetic-example). It starts from this download and needs only the R package `jsonlite`.
 
 1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) · [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
@@ -173,7 +173,7 @@ Omit `group` and use `targets = "item"` for a within-only study. Extend both col
 
 #### Composite scores
 
-For an earlier project with raw questionnaire items, set the scoring rule on that project's own definition. This example uses three 1–5 questions with reverse-scored worry and requires two answers.
+For a saved forecast, pass its run directory to `composite_counts()` to reuse its scoring rule. If you still need to forecast the earlier study, add that study’s original scoring rule to `earlier_study` as shown below, then pass `study = earlier_study` to `composite_counts()` in place of `run`.
 
 ```r
 earlier_study$composite <- composite_score(
@@ -185,7 +185,7 @@ earlier_study$composite <- composite_score(
 earlier_study$ratings <- composite_ratings(earlier_study$composite)
 ```
 
-Use the questions and scoring rule from that earlier project. A sum requires complete responses. Pass `study = earlier_study` when its forecasts still need to be collected, or use the corresponding `run` to load an already saved scoring rule. For externally computed scores, use a scored rating column and match the earlier forecast's outcome and score scale.
+If your export already has the scored outcome, pass that column to `response_counts()` and check that its values match the forecast’s score scale.
 
 For wide raw data, use one row per participant and forecast target and one column per item. For long raw data, use one row per participant, target and questionnaire item. Use blanks for missing item responses. For an export with separate question columns for every stimulus, reshape it so each participant–stimulus pair has its own row. Use this R import.
 
@@ -199,7 +199,7 @@ attr(counts, "excluded")
 
 For a long file replace `columns` with `item = "item_id", rating = "raw_rating"`. The missing-item rule is applied separately to each participant–target pair.
 
-For example, a participant can contribute three questionnaire rows (`trust`, `worry`, `clarity`) for each of four stimuli. The 12 rows become four composite scores. With another earlier project that uses two questions per stimulus, define its own two-item composite and map only those questions. For a composite measured once per participant, use only the corresponding condition as the target.
+Set `targets` to the columns that identify the outcome in the earlier forecast. For one composite per group and stimulus, use `targets = c("group", "stimulus")`. For one composite per participant in a group-level forecast, use the group column alone. Set the item mapping separately for each earlier project so it matches that project’s scoring rule.
 
 #### Check your mapping before fitting
 
@@ -476,9 +476,7 @@ For a between-participant study that crosses group instructions with separately 
 
 ### Composite scores, reverse scoring and missing items
 
-Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
-
-Define the item questions, common integer scale, reverse scoring and minimum number of answers before calling `run_study()`. Use `method = "sum"` for a total that requires all items. For a mean, omit `minimum` if every item must be answered. The following code derives the allowed outcomes from the scoring rule.
+Add the scoring rule to your study script after defining `study` and before calling `run_study()`. In `composite_score()`, use the item IDs and exact question wording from your questionnaire, set the common consecutive integer response scale, and pass any reverse-scored item IDs to `reverse`. Omit `minimum` to require complete responses. Use `method = "sum"` for a complete-case total. The example below forecasts a mean with at least two of three items answered. `composite_ratings()` sets the possible forecast values from that rule.
 
 ```r
 study$question <- "Rate your confidence in the service you were just shown."
@@ -492,13 +490,13 @@ study$composite <- composite_score(
 study$ratings <- composite_ratings(study$composite)
 ```
 
-For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
+Use a separate study run for each scale or subscale you want to forecast. The resulting probability table, figure and contrasts use the participant composite as the outcome for each target.
 
 Use the same rule to score raw survey items during [evaluation](#5-read-and-evaluate-the-results).
 
 ### Worked example: a 2 × 3 × 4 mixed design
 
-The planned study in this exercise asks adults aged 18 to 85 living in Sweden to rate municipal proposals. This design determines the new forecast targets. The projects from step 2 supply the calibration.
+The planned study in this example asks adults aged 18 to 85 living in Sweden to rate municipal proposals. This design determines the new forecast targets. The projects from step 2 supply the calibration.
 
 | Factor | Levels | Assignment |
 | --- | --- | --- |
@@ -620,7 +618,7 @@ forecast_counts(output)
 evaluate_forecast(output)
 ```
 
-You can also convert a survey export directly. Use `response_counts()` for scores in long format or `composite_counts()` for raw questionnaire items. For example, if each row contains a participant, a forecast target and three question columns, the following code applies the saved scoring rule.
+For an export with raw item responses, pass the forecast directory as `run` to `composite_counts()` to reuse its saved scoring rule. In `columns`, map the R item IDs to the survey column names. This example uses the item IDs from the 2 × 3 × 4 study and assumes one row per participant and target. If the export already contains the scored outcome, use `response_counts()` with that score column.
 
 ```r
 observed <- composite_counts(
@@ -634,7 +632,7 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
-### Run the synthetic exercise
+### Run the synthetic example
 
 Run this in the R Console from the downloaded project.
 

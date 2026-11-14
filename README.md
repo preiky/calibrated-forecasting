@@ -13,4 +13,4 @@ Download and extract the [repository ZIP](https://github.com/preiky/calibrated-f
 
 Install `curl` and `jsonlite` in R. Follow your guide to set up the models, then edit a copy of [study.R](study.R) with your population, materials, rating scale and contrasts. Check the request count and prompts before running. The forecast folder contains predicted distributions, a figure, cell means and SDs, and the planned contrasts.
 
-Each guide includes a complete synthetic 2 × 3 × 4 mixed-design exercise that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.
+Each guide includes a complete synthetic 2 × 3 × 4 mixed-design example that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.

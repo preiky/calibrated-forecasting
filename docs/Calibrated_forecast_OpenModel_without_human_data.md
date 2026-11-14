@@ -11,13 +11,13 @@ Use this guide to forecast the distribution of ratings in a planned study when y
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
 - [Preview and run](#3-preview-and-run-the-forecast)
 - [Read results and evaluate](#4-read-and-evaluate-the-results)
-- [Run the synthetic exercise and see example output](#run-the-synthetic-exercise)
+- [Run the synthetic example and inspect the results](#run-the-synthetic-example)
 
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete practice run](#run-the-synthetic-exercise). It starts from this download and needs only the R package `jsonlite`.
+For a first run with synthetic inputs, go straight to [the complete synthetic example](#run-the-synthetic-example). It starts from this download and needs only the R package `jsonlite`.
 
 Install [Ollama](https://ollama.com/download) version **0.35.1 or later**. Launch it and leave it running. Open **Terminal** in RStudio, or open your system terminal, and run:
 
@@ -143,9 +143,7 @@ For a between-participant study that crosses group instructions with separately 
 
 ### Composite scores, reverse scoring and missing items
 
-Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
-
-Define the item questions, common integer scale, reverse scoring and minimum number of answers before calling `run_study()`. Use `method = "sum"` for a total that requires all items. For a mean, omit `minimum` if every item must be answered. The following code derives the allowed outcomes from the scoring rule.
+Add the scoring rule to your study script after defining `study` and before calling `run_study()`. In `composite_score()`, use the item IDs and exact question wording from your questionnaire, set the common consecutive integer response scale, and pass any reverse-scored item IDs to `reverse`. Omit `minimum` to require complete responses. Use `method = "sum"` for a complete-case total. The example below forecasts a mean with at least two of three items answered. `composite_ratings()` sets the possible forecast values from that rule.
 
 ```r
 study$question <- "Rate your confidence in the service you were just shown."
@@ -159,7 +157,7 @@ study$composite <- composite_score(
 study$ratings <- composite_ratings(study$composite)
 ```
 
-For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
+Use a separate study run for each scale or subscale you want to forecast. The resulting probability table, figure and contrasts use the participant composite as the outcome for each target.
 
 Use the same rule to score raw survey items during [evaluation](#4-read-and-evaluate-the-results).
 
@@ -287,7 +285,7 @@ forecast_counts(output)
 evaluate_forecast(output)
 ```
 
-You can also convert a survey export directly. Use `response_counts()` for scores in long format or `composite_counts()` for raw questionnaire items. For example, if each row contains a participant, a forecast target and three question columns, the following code applies the saved scoring rule.
+For an export with raw item responses, pass the forecast directory as `run` to `composite_counts()` to reuse its saved scoring rule. In `columns`, map the R item IDs to the survey column names. This example uses the item IDs from the 2 × 3 × 4 study and assumes one row per participant and target. If the export already contains the scored outcome, use `response_counts()` with that score column.
 
 ```r
 observed <- composite_counts(
@@ -301,7 +299,7 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
-### Run the synthetic exercise
+### Run the synthetic example
 
 Run this in the R Console from the downloaded project.
 
@@ -320,7 +318,7 @@ results$figure
 read.csv(file.path(run, "scores", "summary.csv"))
 ```
 
-Expect 768 simulated requests across the 96 presentations. Each presentation needs six individual requests and two generative participant draws for this exercise.
+Expect 768 simulated requests across the 96 presentations. Each presentation needs six individual requests and two generative participant draws in this example.
 
 The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
 
