@@ -2,11 +2,23 @@
 
 Use this guide to forecast the distribution of ratings in a planned study when you have relevant human responses and corresponding model forecasts from separate earlier projects. Fill in one R file with your study details. The script submits the required model requests, calibrates the responses and saves the forecast and a figure.
 
+**In this guide**
+
+- [Set up R](#1-set-up-r-and-the-models)
+- [Import earlier data](#2-prepare-and-import-earlier-data)
+- [Define the planned study](#3-define-the-planned-study)
+- [Counterbalancing, images and custom presentations](#counterbalancing-images-and-custom-presentations)
+- [Composite scores and missing items](#composite-scores-reverse-scoring-and-missing-items)
+- [Planned contrasts](#planned-contrasts-across-multiple-targets)
+- [Preview and run](#4-preview-and-run-the-forecast)
+- [Read results and evaluate](#5-read-and-evaluate-the-results)
+- [Run the synthetic exercise and see example output](#run-the-synthetic-exercise)
+
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete practice run](#try-the-whole-workflow-without-a-model-or-api-key). It starts from this download and needs only the R package `jsonlite`.
+For a first run with synthetic inputs, go straight to [the complete practice run](#run-the-synthetic-exercise). It starts from this download and needs only the R package `jsonlite`.
 
 1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) · [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
@@ -23,190 +35,17 @@ use_openai_key()
 
 The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. With this route, OpenAI receives the study materials and any images specified in the study file. Historical and target human ratings are not sent to the provider. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-## 2. Open and fill in your study file
+## 2. Prepare and import earlier data
 
-In the RStudio **Console**, run:
+Start with one file per earlier project or part. For each file, identify the participant, condition or group, stimulus, and scored response or raw question columns. Compare those columns with the targets in the saved forecast or in your definition of that earlier study. Load the helpers and create your local working folder:
 
 ```r
 source("src/R/automate.R")
-open_study_file("openai", "with")
+dir.create("work", showWarnings = FALSE)
 ```
 
-In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the history and run settings at the bottom. Each block replaces the default conditions and sets the comparisons.
+The sections below show how to map the file, prepare the model forecasts and put the resulting projects in `history`. You can complete this preparation before defining the new study.
 
-### Between-participant design: three conditions with images
-
-For this planned example, set the population to residents of Sweden aged 18–85, the question to “How moral do you think the hiring manager seems as a person?”, the ratings to `0:100`, and the anchors to “0 = Not at all moral; 100 = Extremely moral”.
-
-```r
-study$conditions <- list(
-  no_university_degree = stimulus(
-    "Read the two applicant profiles and the manager's decision.",
-    image = "docs/assets/no-university-degree.png"
-  ),
-  university_degree = stimulus(
-    "Read the two applicant profiles and the manager's decision.",
-    image = "docs/assets/university-degree.png"
-  ),
-  degree_with_explanation = stimulus(
-    "The manager says a university degree is relevant to the work.",
-    image = "docs/assets/university-degree.png"
-  )
-)
-
-# Two separate comparisons against the same reference.
-study$contrasts <- compare_to_reference(
-  names(study$conditions), reference = "no_university_degree"
-)
-
-# One planned comparison that uses all three means.
-study$contrasts <- rbind(study$contrasts, compare_mean_sets(
-  "average_degree_minus_no_degree",
-  positive = c("university_degree", "degree_with_explanation"),
-  negative = "no_university_degree"
-))
-```
-
-The first two rows compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
-
-The two PNGs are included. To use your own materials, copy PNG or JPEG files into `work/` and set each `image` to its path, for example `image = "work/version_b.jpg"`. View the [degree card](assets/university-degree.png) to see what the example attaches. Omit `image` for a text-only stimulus. For an image-only stimulus, use `stimulus(image = "work/card.png")`. To show several images together, combine them into a single PNG or JPEG in the intended layout.
-
-### Within-participant design: items and order
-
-For sequential presentation, list the items and choose the orders you will assign. Here we use text items; add `image` to any `stimulus()` the same way as above. Keep the same question and rating scale in this example.
-
-```r
-items <- list(
-  degree = stimulus("The manager invites the applicant with a degree."),
-  sample = stimulus("The manager invites the applicant with the stronger work sample."),
-  experience = stimulus("The manager invites the more experienced applicant.")
-)
-study$conditions <- ordered_conditions(items)
-study$contrasts <- compare_to_reference(names(items), reference = "degree")
-
-counterbalance_items(names(items))  # Preview the planned assignment.
-```
-
-The default rotates the three items: degree → sample → experience; sample → experience → degree; experience → degree → sample. Each order receives one third of the assignments. Add another named `stimulus()` to `items` to include another item. The default balances position. To use the exact orders and shares in your own protocol, pass them explicitly:
-
-```r
-orders <- list(
-  forward = c("degree", "sample", "experience"),
-  reverse = c("experience", "sample", "degree")
-)
-shares <- c(forward = 2, reverse = 1)
-study$conditions <- ordered_conditions(items, orders = orders, weights = shares)
-```
-
-Use a single sequence for fixed order. Add `prior_text = "Describe the whole card as shown earlier"` to an item with an image so later items include its prior context. The current item gets its own image; earlier images are represented by their descriptions. For a simultaneous display, use one stimulus per rating target, with the full display and `question = "Your exact question about this item"`. Use separate runs for outcomes with different scales or scale labels.
-
-### Mixed design: group by item
-
-Use the same `items` list above. Here the group instructions differ, and each group uses the default rotations. Pass `orders` and `weights` to either call if its schedule differs.
-
-```r
-study$conditions <- c(
-  ordered_conditions(items, prefix = "control",
-                     introduction = "Read and rate each decision."),
-  ordered_conditions(items, prefix = "reminder",
-                     introduction = "Consider fairness when rating each decision.")
-)
-study$contrasts <- rbind(
-  # Average the reminder-minus-control difference across all items.
-  average_item_contrast("reminder_minus_control", names(items),
-                        positive = "reminder", negative = "control"),
-  # Compare the sample-minus-degree difference between groups.
-  planned_contrast("reminder_by_item",
-    c(control_degree = 1, control_sample = -1,
-      reminder_degree = -1, reminder_sample = 1))
-)
-```
-
-For a between-participant study that crosses group instructions with separately assigned items, use `cross_conditions(c(control = "Group instructions", reminder = "Other instructions"), items)` to make the target IDs, then `average_item_contrast()` to average across matched items. The forecast gives marginal distributions and contrasts of their means. For repeated ratings it does not estimate within-person covariance, the SD of paired differences, or paired standardized effects. If your outcome is a participant-level composite, forecast that composite directly using its scoring rule and allowed values.
-
-### Composite outcome: several questions scored together
-
-Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
-
-Define the item questions, common integer scale, reverse scoring and minimum number of answers before calling `run_study()`. Use `method = "sum"` for a total that requires all items. For a mean, omit `minimum` if every item must be answered. The following code derives the allowed outcomes from the scoring rule.
-
-```r
-study$question <- "Rate your confidence in the service you were just shown."
-study$anchors <- "1 = Not at all; 5 = Very much"
-study$composite <- composite_score(
-  items = c(trust = "How much do you trust the service?",
-            worry = "How worried are you about using it?",
-            clarity = "How clear is the information?"),
-  scale = 1:5, method = "mean", reverse = "worry", minimum = 2
-)
-study$ratings <- composite_ratings(study$composite)
-```
-
-For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
-
-Use the same rule to score raw survey items during [evaluation](#4-inspect-and-evaluate-the-forecast).
-
-### Worked example: a 2 × 3 × 4 mixed design
-
-Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate municipal proposals.
-
-| Factor | Levels | Assignment |
-| --- | --- | --- |
-| Message frame | Plain, benefits-focused | Between participants |
-| Source | Council, independent experts, residents' association | Between participants |
-| Proposal | Park, bus routes, cycle paths, street trees | Within participants |
-
-Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../practice_factorial.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
-
-The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
-
-The script compares the two frames across all 24 cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
-
-```r
-source("practice_factorial.R")
-study <- factorial_practice_study()
-```
-
-### Other presentation layouts
-
-| Design or display | R setup |
-| --- | --- |
-| Between participants | Supply a named `list()` of conditions, each defined with `stimulus()`. |
-| Between participants with crossed factors | Use `cross_conditions(groups, items)` to cross group instructions with item materials into separate targets. |
-| Within participants, one at a time | Use `ordered_conditions(items)`. Its default cycles each item through each position. |
-| Within participants, fixed order | Use `ordered_conditions(items, orders = list(fixed = names(items)))`. |
-| Mixed, one at a time | Join one `ordered_conditions()` result per group. Give each a different `prefix`, and set `introduction`, `orders` and `weights` per group. |
-| Within or mixed, all stimuli shown together | Put the full display in each relevant target. Set its `question` to specify which stimulus is rated. Use `cross_conditions()` to add group instructions if needed. |
-| Custom presentations | Set each target's `presentations` to a named list. Each presentation has its own text, image and positive assignment weight. |
-
-For example, two weighted sequences within a group:
-
-```r
-items <- list(park = stimulus("Add a park."), bus = stimulus("Add a bus route."))
-orders <- list(park_first = c("park", "bus"), bus_first = c("bus", "park"))
-counterbalance_items(names(items), orders, weights = c(2, 1))
-ordered_conditions(items, orders, weights = c(2, 1), prefix = "control",
-                   introduction = "Consider the proposal for your town.")
-```
-
-Each order lists all items once. Here the assignment shares are 2/3 and 1/3. For a custom presentation, put the full material in each variant:
-
-```r
-custom_target <- list(
-  question = "How much do you support the proposal?",
-  presentations = list(
-    short = list(text = "Add a neighbourhood park.", weight = 2),
-    long = list(text = "Read the card.\n\n[[IMAGE]]\n\nThe park would be open to everyone.",
-                image = "docs/assets/factorial-park-card.png", weight = 1)
-  )
-)
-```
-
-Use one PNG or JPEG per presentation. Combine multiple images into a card if presented together. Use blank lines between text blocks. Put `[[IMAGE]]` once where the image belongs. OpenAI receives an image content block in that position. Ollama receives a separate attachment and the prompt marks its intended position. In sequential studies, give every earlier image a `prior_text` description via `stimulus()`. The forecast pools the order or presentation variants into a distribution for each target.
-
-Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
-
-### Add the earlier projects
 
 Keep the new project entirely out of the historical inputs. For each earlier project, prepare **the eight model forecast sources and the observed rating counts for the same targets**. Use the same model family and forecast procedure as for the new study. A final calibrated figure, a table of means and SDs, or a paper reporting only an effect size cannot replace these inputs.
 
@@ -218,9 +57,9 @@ Earlier projects do not have to match the new study or each other. Keep each pro
 | `earlier_within` | 3 items, pooled over assigned orders | 1–7 | Name the rating column for each item; keep one response per participant and item. |
 | `earlier_mixed` | 2 groups × 2 items, pooled over order within each group | 0–10 | Join the group and item codes; keep one response per participant and item. |
 
-The numbers above are examples. Map as many stimulus IDs as the earlier study used. In a mixed design the targets are the administered group and stimulus pairs. Questionnaire items that form a composite map to one score per participant and target. See the [import examples below](#import-survey-files) for uneven layouts and all supported formats.
+The numbers above are examples. Map as many stimulus IDs as the earlier study used. In a mixed design the targets are the administered group and stimulus pairs. Questionnaire items that form a composite map to one score per participant and target. See the [import examples below](#match-the-export-to-the-earlier-study) for uneven layouts and all supported formats.
 
-#### Import survey files
+### Match the export to the earlier study
 
 Use UTF-8 CSV or TSV with a header. Comma, semicolon and tab separators are accepted. Semicolon-separated exports can use a decimal comma. Use a separate file for each project or part. Match that study's forecast target IDs and rating scale.
 
@@ -270,7 +109,7 @@ p02,info,park,5
 
 Use `targets = c("group", "stimulus")` and `rating = "score"`. If different groups received different stimuli and the export is wide, reshape by the stimuli actually administered before counting. A blank in a column corresponding to an unadministered stimulus is not a response.
 
-##### Ratings stored by position
+#### Ratings stored by position
 
 If columns record the first and second ratings regardless of which stimulus was shown, use the corresponding stimulus ID columns. For example, `shown_1 = "bus"` and `score_1 = 4` maps to the bus target even when another person saw the park first.
 
@@ -285,7 +124,7 @@ response_counts(long, "work/position_counts.csv", study = earlier_study,
 
 Omit `group` and use `targets = "item"` for a within-only study. Extend both column vectors in the same order for more positions. If you have an assigned-order code but no item ID columns, use the order assignment record to identify the stimulus at each position before importing.
 
-##### Composite scores
+#### Composite scores
 
 Define the mean or sum, reverse scoring and minimum number of answers with `composite_score()`, and set `study$ratings <- composite_ratings(study$composite)`. A sum uses complete responses. The same definition is used when importing raw responses against that study or its saved run. Different historical studies may use different questionnaire items and scoring. Use a separate forecast for each outcome. For externally scored measures, use a rating column and make sure the prompt and rating support represent the same score.
 
@@ -303,7 +142,7 @@ For a long file replace `columns` with `item = "item_id", rating = "raw_rating"`
 
 For example, a participant can contribute three questionnaire rows (`trust`, `worry`, `clarity`) for each of four stimuli. The 12 rows become four composite scores. With another earlier project that uses two questions per stimulus, define its own two-item composite and map only those questions. For a composite measured once per participant, use only the corresponding condition as the target.
 
-##### Check your mapping before fitting
+#### Check your mapping before fitting
 
 Compare `names(earlier_study$conditions)` with the target IDs in your counts file. For a saved run, inspect `forecast_results("work/earlier_run", show_plot = FALSE)$conditions$condition`. Inspect the number of usable ratings per target and double-check the usable counts against your survey.
 
@@ -315,7 +154,7 @@ For a saved run, replace `study = earlier_study` with `run = "work/earlier_run"`
 
 For each project, choose the route below that matches what you have. You can mix routes in a single forecast.
 
-#### A. You already have the model forecasts
+### A. Reuse saved model forecasts
 
 Use the **run folder** from the earlier forecast, the one containing `target/inputs/` and `forecast/`. If you have tabulated counts, check and convert them with `import_count_table()` using `condition,rating,count`. Otherwise create it from the earlier project's responses:
 
@@ -332,9 +171,9 @@ Use `prefix = "hb"` only if the saved run used IDs such as `hb_control` and the 
 
 In `work/my_study.R`, register that project with `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")`. This makes no model requests for the saved project. Check that the saved inputs came from the intended model family, model versions and settings; the counts check cannot verify those choices. Use the same response reshaping examples below for saved within and mixed runs; pass `run = "..."` in place of `study = ...`.
 
-#### B. You have the responses and materials, but still need the model forecasts
+### B. Define an earlier study and collect its model forecasts
 
-Paste the study definitions you need **after your new study definition and before `history <- ...`** in `work/my_study.R`. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. The raw response files and counts stay local; they are used for fitting, never included in model prompts. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
+Put the definitions you need in `work/history_setup.R`. Source that file to load the definitions. Replace the example text, design IDs, scale and planned contrasts with the ones from each earlier project. In the Console, run each counts command once, using your own response file. To make the earlier study definitions available in the Console, select each definition in the editor and click **Run** before running its counts command. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
 
 **Earlier between-participant study.** The export has columns `Group` (codes `control` or `message`) and `Score` (numeric ratings). Here the response code `message` maps to the forecast target `hb_message`.
 
@@ -443,9 +282,9 @@ combined_history <- combine_history_runs(
 
 Run this once in the Console after making the part files. On later sessions use `history_project(run = "work/prior_combined", counts = "work/prior_combined/target_counts.csv")` in the history list. Use distinct target and contrast names across the parts. Parts have equal relative weight by default; use `weights` if the original analysis specified a different weighting. Each part keeps its scale and its own contrasts. The tool does not compare means across incompatible scales. Keep unadministered group-by-item combinations out of the study definitions and counts.
 
-#### Register the projects and check the preview
+### Register the earlier projects
 
-After generating the counts files, replace `history <- NULL` in the new study file. Each list name is a project ID. The condition IDs in the historical projects must be distinct from those in the new study. This example reuses the between forecasts and generates the other two sets from their study definitions:
+After generating the counts files, add this list to the end of `work/history_setup.R`. Each list name is a project ID. Load this file with `source("work/history_setup.R")` in the planned study script in place of `history <- NULL`. The condition IDs in the historical projects must be distinct from those in the new study. This example reuses the between forecasts and generates the other two sets from their study definitions:
 
 ```r
 history <- list(
@@ -461,11 +300,196 @@ history <- list(
 )
 ```
 
-If the between forecasts also need generating, replace its `run = ...` with `study = earlier_between`. The preview validates all count files before any requests are sent. For the three-condition new study above, the saved between run adds zero requests. The within project adds nine presentations (three items × three orders) and the mixed project adds eight (two groups × two items × two orders). With the default 20 participant repetitions, the preview reports **520 requests** across 20 presentations, including the new study. After the run, check that `historical_projects` in `corrections.csv` is 3.
+Check the list with `review_history(history)`. If the between forecasts also need generating, replace its `run = ...` with `study = earlier_between`. The preview validates all count files before sending requests. In this setup, reusing the saved between run adds zero requests. The within project adds nine presentations and the mixed project adds eight. With the 2 × 3 × 4 planned design and 20 participant draws per presentation, the preview would report (96 + 9 + 8) × (6 + 20) = 2,938 requests.
 
 If you have no suitable earlier projects, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
 
-## 3. Run the forecast
+## 3. Define the planned study
+
+In the RStudio **Console**, run:
+
+```r
+source("src/R/automate.R")
+open_study_file("openai", "with")
+```
+
+In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the history and run settings at the bottom. Replace `history <- NULL` with `source("work/history_setup.R")` to load the earlier projects prepared in step 2. Each block replaces the default conditions and sets the comparisons.
+
+### Between-participant design
+
+For this planned example, set the population to residents of Sweden aged 18–85, the question to “How moral do you think the hiring manager seems as a person?”, the ratings to `0:100`, and the anchors to “0 = Not at all moral; 100 = Extremely moral”.
+
+```r
+study$conditions <- list(
+  no_university_degree = stimulus(
+    "Read the two applicant profiles and the manager's decision.",
+    image = "docs/assets/no-university-degree.png"
+  ),
+  university_degree = stimulus(
+    "Read the two applicant profiles and the manager's decision.",
+    image = "docs/assets/university-degree.png"
+  ),
+  degree_with_explanation = stimulus(
+    "The manager says a university degree is relevant to the work.",
+    image = "docs/assets/university-degree.png"
+  )
+)
+
+# Two separate comparisons against the same reference.
+study$contrasts <- compare_to_reference(
+  names(study$conditions), reference = "no_university_degree"
+)
+
+# One planned comparison that uses all three means.
+study$contrasts <- rbind(study$contrasts, compare_mean_sets(
+  "average_degree_minus_no_degree",
+  positive = c("university_degree", "degree_with_explanation"),
+  negative = "no_university_degree"
+))
+```
+
+The first two rows compare each degree condition with the reference. The third subtracts the reference mean from the average of the two degree means. If you also want to compare the two degree conditions directly, add `compare_to_reference(c("university_degree", "degree_with_explanation"), reference = "university_degree")` with `rbind()`. Include only comparisons you plan to report: the list also informs calibration. These are forecasts of planned contrasts; the script does not produce an omnibus test or p-values.
+
+The two PNGs are included. To use your own materials, copy PNG or JPEG files into `work/` and set each `image` to its path, for example `image = "work/version_b.jpg"`. View the [degree card](assets/university-degree.png) to see what the example attaches. Omit `image` for a text-only stimulus. For an image-only stimulus, use `stimulus(image = "work/card.png")`. To show several images together, combine them into a single PNG or JPEG in the intended layout.
+
+### Within-participant design and multiple stimuli
+
+For sequential presentation, list the items and choose the orders you will assign. Here we use text items; add `image` to any `stimulus()` the same way as above. Keep the same question and rating scale in this example.
+
+```r
+items <- list(
+  degree = stimulus("The manager invites the applicant with a degree."),
+  sample = stimulus("The manager invites the applicant with the stronger work sample."),
+  experience = stimulus("The manager invites the more experienced applicant.")
+)
+study$conditions <- ordered_conditions(items)
+study$contrasts <- compare_to_reference(names(items), reference = "degree")
+
+counterbalance_items(names(items))  # Preview the planned assignment.
+```
+
+The default rotates the three items: degree → sample → experience; sample → experience → degree; experience → degree → sample. Each order receives one third of the assignments. Add another named `stimulus()` to `items` to include another item. The default balances position. To use the exact orders and shares in your own protocol, pass them explicitly:
+
+```r
+orders <- list(
+  forward = c("degree", "sample", "experience"),
+  reverse = c("experience", "sample", "degree")
+)
+shares <- c(forward = 2, reverse = 1)
+study$conditions <- ordered_conditions(items, orders = orders, weights = shares)
+```
+
+Use a single sequence for fixed order. Add `prior_text = "Describe the whole card as shown earlier"` to an item with an image so later items include its prior context. The current item gets its own image; earlier images are represented by their descriptions. For a simultaneous display, use one stimulus per rating target, with the full display and `question = "Your exact question about this item"`. Use separate runs for outcomes with different scales or scale labels.
+
+### Mixed design and group-specific counterbalancing
+
+Use the same `items` list above. Here the group instructions differ, and each group uses the default rotations. Pass `orders` and `weights` to either call if its schedule differs.
+
+```r
+study$conditions <- c(
+  ordered_conditions(items, prefix = "control",
+                     introduction = "Read and rate each decision."),
+  ordered_conditions(items, prefix = "reminder",
+                     introduction = "Consider fairness when rating each decision.")
+)
+study$contrasts <- rbind(
+  # Average the reminder-minus-control difference across all items.
+  average_item_contrast("reminder_minus_control", names(items),
+                        positive = "reminder", negative = "control"),
+  # Compare the sample-minus-degree difference between groups.
+  planned_contrast("reminder_by_item",
+    c(control_degree = 1, control_sample = -1,
+      reminder_degree = -1, reminder_sample = 1))
+)
+```
+
+For a between-participant study that crosses group instructions with separately assigned items, use `cross_conditions(c(control = "Group instructions", reminder = "Other instructions"), items)` to make the target IDs, then `average_item_contrast()` to average across matched items. The forecast gives marginal distributions and contrasts of their means. For repeated ratings it does not estimate within-person covariance, the SD of paired differences, or paired standardized effects. If your outcome is a participant-level composite, forecast that composite directly using its scoring rule and allowed values.
+
+### Composite scores, reverse scoring and missing items
+
+Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
+
+Define the item questions, common integer scale, reverse scoring and minimum number of answers before calling `run_study()`. Use `method = "sum"` for a total that requires all items. For a mean, omit `minimum` if every item must be answered. The following code derives the allowed outcomes from the scoring rule.
+
+```r
+study$question <- "Rate your confidence in the service you were just shown."
+study$anchors <- "1 = Not at all; 5 = Very much"
+study$composite <- composite_score(
+  items = c(trust = "How much do you trust the service?",
+            worry = "How worried are you about using it?",
+            clarity = "How clear is the information?"),
+  scale = 1:5, method = "mean", reverse = "worry", minimum = 2
+)
+study$ratings <- composite_ratings(study$composite)
+```
+
+For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
+
+Use the same rule to score raw survey items during [evaluation](#5-read-and-evaluate-the-results).
+
+### Worked example: a 2 × 3 × 4 mixed design
+
+Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate municipal proposals.
+
+| Factor | Levels | Assignment |
+| --- | --- | --- |
+| Message frame | Plain, benefits-focused | Between participants |
+| Source | Council, independent experts, residents' association | Between participants |
+| Proposal | Park, bus routes, cycle paths, street trees | Within participants |
+
+Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../practice_factorial.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
+
+The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
+
+The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
+
+```r
+source("practice_factorial.R")
+study <- factorial_practice_study()
+```
+
+### Counterbalancing, images and custom presentations
+
+| Design or display | R setup |
+| --- | --- |
+| Between participants | Supply a named `list()` of conditions, each defined with `stimulus()`. |
+| Between participants with crossed factors | Use `cross_conditions(groups, items)` to cross group instructions with item materials into separate targets. |
+| Within participants, one at a time | Use `ordered_conditions(items)`. Its default cycles each item through each position. |
+| Within participants, fixed order | Use `ordered_conditions(items, orders = list(fixed = names(items)))`. |
+| Mixed, one at a time | Join one `ordered_conditions()` result per group. Give each a different `prefix`, and set `introduction`, `orders` and `weights` per group. |
+| Within or mixed, all stimuli shown together | Put the full display in each relevant target. Set its `question` to specify which stimulus is rated. Use `cross_conditions()` to add group instructions if needed. |
+| Custom presentations | Set each target's `presentations` to a named list. Each presentation has its own text, image and positive assignment weight. |
+
+For example, two weighted sequences within a group:
+
+```r
+items <- list(park = stimulus("Add a park."), bus = stimulus("Add a bus route."))
+orders <- list(park_first = c("park", "bus"), bus_first = c("bus", "park"))
+counterbalance_items(names(items), orders, weights = c(2, 1))
+ordered_conditions(items, orders, weights = c(2, 1), prefix = "control",
+                   introduction = "Consider the proposal for your town.")
+```
+
+Each order lists all items once. Here the assignment shares are 2/3 and 1/3. For a custom presentation, put the full material in each variant:
+
+```r
+custom_target <- list(
+  question = "How much do you support the proposal?",
+  presentations = list(
+    short = list(text = "Add a neighbourhood park.", weight = 2),
+    long = list(text = "Read the card.\n\n[[IMAGE]]\n\nThe park would be open to everyone.",
+                image = "docs/assets/factorial-park-card.png", weight = 1)
+  )
+)
+```
+
+Use one PNG or JPEG per presentation. Combine multiple images into a card if presented together. Use blank lines between text blocks. Put `[[IMAGE]]` once where the image belongs. OpenAI receives an image content block in that position. Ollama receives a separate attachment and the prompt marks its intended position. In sequential studies, give every earlier image a `prior_text` description via `stimulus()`. The forecast pools the order or presentation variants into a distribution for each target.
+
+### Planned contrasts across multiple targets
+
+Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
+
+## 4. Preview and run the forecast
 
 Leave `execute <- FALSE` in the study file, save it and run this in the Console:
 
@@ -483,7 +507,7 @@ preview_forecast_request(study, names(study$conditions)[1], instruction = 1,
                          provider = provider)
 ```
 
-Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#other-presentation-layouts) cover custom and simultaneous displays.
+Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#counterbalancing-images-and-custom-presentations) cover custom and simultaneous displays.
 
 When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. The API bills requests to your project. Review the planned count and the current API pricing before running. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, pass its path and the run folder to `archive_forecast_response()` to preserve it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
 
@@ -491,7 +515,7 @@ If R was forcibly stopped, check that the original process has ended before remo
 
 The method gives more weight to sources with lower historical distribution and contrast errors. It fits the weights and corrections on the earlier projects, then applies the fitted weights and half of each estimated correction to the new forecasts. The output includes `weights.csv` and `corrections.csv`, which also reports the numbers of historical projects and contrast-connected groups.
 
-## 4. Inspect and evaluate the forecast
+## 5. Read and evaluate the results
 
 ```r
 results <- forecast_results(output)  # Print the means, SDs and contrasts; open the figure.
@@ -521,7 +545,7 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. Use a new output directory to repeat evaluation.
 
-### Try the whole workflow without a model or API key
+### Run the synthetic exercise
 
 Run this in the R Console from the downloaded project.
 
@@ -543,5 +567,42 @@ read.csv(file.path(run, "scores", "summary.csv"))
 Expect 920 simulated requests. This includes 768 for the new study and 152 for 19 presentations across three earlier projects. The script generates and imports a between-participant file (2 groups, 1–5), a wide within-participant file (3 stimuli, 1–7) and a long mixed file (2 groups × 2 stimuli, 0–10). Inspect the raw files and corresponding counts in `file.path(dirname(run), "earlier_responses")`. The historical counts printed before the run cover nine targets across the three projects.
 
 The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
+
+#### Figure and example output
+
+`conditions.csv` has 24 rows. Here are the two park forecasts for the council. These means and SDs are in composite-score units.
+
+| Target | Mean | SD |
+| --- | ---: | ---: |
+| `plain_council_parks` | 2.71 | 0.76 |
+| `benefits_council_parks` | 3.15 | 0.76 |
+
+`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0206** at score 1. Each panel shows the full distribution for a target.
+
+| Planned contrast | Difference in points | Marginal SD | Standardized effect |
+| --- | ---: | ---: | ---: |
+| `benefits_minus_plain` | 0.41 | 0.79 | 0.51 |
+| `benefits_minus_plain_council` | 0.41 | 0.79 | 0.51 |
+| `framing_by_source_experts_vs_council` | 0.00 | 0.79 | 0.00 |
+
+The standardized effect divides the mean difference by the marginal SD across the targets in that contrast.
+
+![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/factorial-with.png)
+
+The historical counts above include eight usable ratings for `hb_control`, eight for `hw_parks` and three for `hm_info_parks`. In `weights.csv`, the maximum-entropy source has weight **0.156** and the decision participant source **0.146**. The row in `corrections.csv` reports three earlier projects, mean bias **−0.009**, SD ratio **1.060** and contrast gain **1.779**.
+
+In `scores/summary.csv` the calibrated forecast has a distribution error of **11.21%** and a mean absolute contrast error of **5.46%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
+
+#### Optional three-condition example
+
+For a shorter example, run `source("src/R/practice.R")` and `short_run <- run_practice("with", provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
+
+| Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
+| --- | ---: | ---: | ---: |
+| Degree − no degree | 11.58 | 18.38 | 0.63 |
+| Degree with explanation − no degree | 13.20 | 18.35 | 0.72 |
+| Average of the two degree conditions − no degree | 12.39 | 18.36 | 0.67 |
+
+![Synthetic forecast distributions and planned contrasts](assets/practice-with.png)
 
 [All four guides](../README.md)

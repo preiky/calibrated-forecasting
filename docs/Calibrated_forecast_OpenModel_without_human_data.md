@@ -2,11 +2,22 @@
 
 Use this guide to forecast the distribution of ratings in a planned study when you have no relevant historical human responses. Fill in one R file with your study details. The script submits the required model requests, calibrates the responses and saves the forecast and a figure.
 
+**In this guide**
+
+- [Set up R](#1-set-up-r-and-the-models)
+- [Define the planned study](#2-define-the-planned-study)
+- [Counterbalancing, images and custom presentations](#counterbalancing-images-and-custom-presentations)
+- [Composite scores and missing items](#composite-scores-reverse-scoring-and-missing-items)
+- [Planned contrasts](#planned-contrasts-across-multiple-targets)
+- [Preview and run](#3-preview-and-run-the-forecast)
+- [Read results and evaluate](#4-read-and-evaluate-the-results)
+- [Run the synthetic exercise and see example output](#run-the-synthetic-exercise)
+
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Access to the private repository is required to download the ZIP. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete practice run](#try-the-whole-workflow-without-a-model-or-api-key). It starts from this download and needs only the R package `jsonlite`.
+For a first run with synthetic inputs, go straight to [the complete practice run](#run-the-synthetic-exercise). It starts from this download and needs only the R package `jsonlite`.
 
 Install [Ollama](https://ollama.com/download) version **0.35.1 or later**. Launch it and leave it running. Open **Terminal** in RStudio, or open your system terminal, and run:
 
@@ -25,7 +36,7 @@ In the RStudio **Console**, install the two R packages once:
 install.packages(c("curl", "jsonlite"), repos = "https://cloud.r-project.org")
 ```
 
-## 2. Open and fill in your study file
+## 2. Define the planned study
 
 In the RStudio **Console**, run:
 
@@ -36,7 +47,7 @@ open_study_file("ollama", "without")
 
 In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the history and run settings at the bottom. Each block replaces the default conditions and sets the comparisons.
 
-### Between-participant design: three conditions with images
+### Between-participant design
 
 For this planned example, set the population to residents of Sweden aged 18–85, the question to “How moral do you think the hiring manager seems as a person?”, the ratings to `0:100`, and the anchors to “0 = Not at all moral; 100 = Extremely moral”.
 
@@ -73,7 +84,7 @@ The first two rows compare each degree condition with the reference. The third s
 
 The two PNGs are included. To use your own materials, copy PNG or JPEG files into `work/` and set each `image` to its path, for example `image = "work/version_b.jpg"`. View the [degree card](assets/university-degree.png) to see what the example attaches. Omit `image` for a text-only stimulus. For an image-only stimulus, use `stimulus(image = "work/card.png")`. To show several images together, combine them into a single PNG or JPEG in the intended layout.
 
-### Within-participant design: items and order
+### Within-participant design and multiple stimuli
 
 For sequential presentation, list the items and choose the orders you will assign. Here we use text items; add `image` to any `stimulus()` the same way as above. Keep the same question and rating scale in this example.
 
@@ -102,7 +113,7 @@ study$conditions <- ordered_conditions(items, orders = orders, weights = shares)
 
 Use a single sequence for fixed order. Add `prior_text = "Describe the whole card as shown earlier"` to an item with an image so later items include its prior context. The current item gets its own image; earlier images are represented by their descriptions. For a simultaneous display, use one stimulus per rating target, with the full display and `question = "Your exact question about this item"`. Use separate runs for outcomes with different scales or scale labels.
 
-### Mixed design: group by item
+### Mixed design and group-specific counterbalancing
 
 Use the same `items` list above. Here the group instructions differ, and each group uses the default rotations. Pass `orders` and `weights` to either call if its schedule differs.
 
@@ -126,7 +137,7 @@ study$contrasts <- rbind(
 
 For a between-participant study that crosses group instructions with separately assigned items, use `cross_conditions(c(control = "Group instructions", reminder = "Other instructions"), items)` to make the target IDs, then `average_item_contrast()` to average across matched items. The forecast gives marginal distributions and contrasts of their means. For repeated ratings it does not estimate within-person covariance, the SD of paired differences, or paired standardized effects. If your outcome is a participant-level composite, forecast that composite directly using its scoring rule and allowed values.
 
-### Composite outcome: several questions scored together
+### Composite scores, reverse scoring and missing items
 
 Use a composite when several questionnaire items define one outcome. For example, a study planned for Swedish adults could measure confidence in a public service by averaging trust, reverse-scored worry and clarity. Use the same scoring rule in every forecast target. Conditions, images and stimulus orders are specified separately, as above.
 
@@ -146,7 +157,7 @@ study$ratings <- composite_ratings(study$composite)
 
 For example, raw responses 4, 2 and 3 become 4, 4 and 3 after reversing worry (`6 - 2 = 4`), giving `11 / 3`. With only trust and worry answered, the score is 4; with only one answer, it is missing. The forecast, figure and contrasts describe the distribution of **participant composite scores**, not the distribution of the individual items. Do not construct this distribution by averaging separate item forecasts. Run each separate scale or subscale as its own outcome.
 
-Use the same rule to score raw survey items during [evaluation](#4-inspect-and-evaluate-the-forecast).
+Use the same rule to score raw survey items during [evaluation](#4-read-and-evaluate-the-results).
 
 ### Worked example: a 2 × 3 × 4 mixed design
 
@@ -162,14 +173,14 @@ Each participant would join one of six frame-by-source groups and rate all four 
 
 The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
 
-The script compares the two frames across all 24 cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
+The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
 
 ```r
 source("practice_factorial.R")
 study <- factorial_practice_study()
 ```
 
-### Other presentation layouts
+### Counterbalancing, images and custom presentations
 
 | Design or display | R setup |
 | --- | --- |
@@ -206,9 +217,11 @@ custom_target <- list(
 
 Use one PNG or JPEG per presentation. Combine multiple images into a card if presented together. Use blank lines between text blocks. Put `[[IMAGE]]` once where the image belongs. OpenAI receives an image content block in that position. Ollama receives a separate attachment and the prompt marks its intended position. In sequential studies, give every earlier image a `prior_text` description via `stimulus()`. The forecast pools the order or presentation variants into a distribution for each target.
 
+### Planned contrasts across multiple targets
+
 Use `compare_to_reference()` to create comparisons against one reference, `compare_mean_sets()` for a difference between averages and `planned_contrast()` for coefficients such as a difference of differences. A contrast's coefficients must sum to zero. Specify the relative importance of a contrast with `weight`. For distributions alone, use `study$contrasts <- data.frame(contrast = character(), condition = character(), coefficient = numeric(), weight = numeric())`. Leaving `study$contrasts` unset allows the default comparison for a two-target study.
 
-## 3. Run the forecast
+## 3. Preview and run the forecast
 
 Leave `execute <- FALSE` in the study file, save it and run this in the Console:
 
@@ -226,7 +239,7 @@ preview_forecast_request(study, names(study$conditions)[1], instruction = 1,
                          provider = provider)
 ```
 
-Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#other-presentation-layouts) cover custom and simultaneous displays.
+Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#counterbalancing-images-and-custom-presentations) cover custom and simultaneous displays.
 
 When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. Keep Ollama running while the script works. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, pass its path and the run folder to `archive_forecast_response()` to preserve it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
 
@@ -234,7 +247,7 @@ If R was forcibly stopped, check that the original process has ended before remo
 
 The fixed rule starts from the generative population forecast when the mean generative participant SD divided by the mean generative population SD is below 0.60. Otherwise it starts from the decision participant forecast. It requests a 10% larger contrast when at least seven of eight sources agree with the selected direction and a 5% smaller contrast otherwise. It reconciles contrasts that share conditions. It then combines the adjusted starting and maximum-entropy forecasts with weights of 75% and 25%. The output includes `selection.csv` and `adjustments.csv`.
 
-## 4. Inspect and evaluate the forecast
+## 4. Read and evaluate the results
 
 ```r
 results <- forecast_results(output)  # Print the means, SDs and contrasts; open the figure.
@@ -264,7 +277,7 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. Use a new output directory to repeat evaluation.
 
-### Try the whole workflow without a model or API key
+### Run the synthetic exercise
 
 Run this in the R Console from the downloaded project.
 
@@ -286,5 +299,42 @@ read.csv(file.path(run, "scores", "summary.csv"))
 Expect 768 simulated requests across the 96 presentations. Each presentation needs six individual requests and two generative participant draws for this exercise.
 
 The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
+
+#### Figure and example output
+
+`conditions.csv` has 24 rows. Here are the two park forecasts for the council. These means and SDs are in composite-score units.
+
+| Target | Mean | SD |
+| --- | ---: | ---: |
+| `plain_council_parks` | 2.92 | 0.74 |
+| `benefits_council_parks` | 3.26 | 0.73 |
+
+`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0055** at score 1. Each panel shows the full distribution for a target.
+
+| Planned contrast | Difference in points | Marginal SD | Standardized effect |
+| --- | ---: | ---: | ---: |
+| `benefits_minus_plain` | 0.32 | 0.77 | 0.42 |
+| `benefits_minus_plain_council` | 0.32 | 0.77 | 0.42 |
+| `framing_by_source_experts_vs_council` | 0.00 | 0.77 | 0.00 |
+
+The standardized effect divides the mean difference by the marginal SD across the targets in that contrast.
+
+![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/factorial-without.png)
+
+Here `selection.csv` gives a participant-to-population SD ratio of **0.850** and selects the decision participant forecast (`D.A`). For `benefits_minus_plain`, `adjustments.csv` records **8** agreeing sources, a starting contrast of **0.292** and an achieved contrast of **0.321** points.
+
+In `scores/summary.csv` the calibrated forecast has a distribution error of **10.42%** and a mean absolute contrast error of **6.87%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
+
+#### Optional three-condition example
+
+For a shorter example, run `source("src/R/practice.R")` and `short_run <- run_practice("without", provider = "ollama")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
+
+| Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
+| --- | ---: | ---: | ---: |
+| Degree − no degree | 9.43 | 17.91 | 0.53 |
+| Degree with explanation − no degree | 10.47 | 17.90 | 0.59 |
+| Average of the two degree conditions − no degree | 9.95 | 17.89 | 0.56 |
+
+![Synthetic forecast distributions and planned contrasts](assets/practice-without.png)
 
 [All four guides](../README.md)
