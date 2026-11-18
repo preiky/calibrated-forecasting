@@ -1,5 +1,5 @@
 # Prospective hiring example. All probabilities and counts are synthetic.
-source("src/R/calibration.R", local = TRUE)
+source("src/R/forecast.R", local = TRUE)
 source("src/R/prompts.R", local = TRUE)
 source("src/R/design.R", local = TRUE)
 
@@ -58,8 +58,9 @@ make_example <- function(directory = "work/hiring_example", three_conditions = F
     project <- file.path(history, paste0("earlier_project_", i))
     inputs <- file.path(project, "inputs")
     dir.create(inputs, recursive = TRUE)
-    write_design(inputs, history_ids[rows], c(43, 55, 54, 67)[rows],
-                 planned_contrast(paste0("pilot", i, "_degree"), setNames(c(-1, 1), history_ids[rows])))
+    prior <- history_design(history_ids[rows], ratings,
+      planned_contrast(paste0("pilot", i, "_degree"), setNames(c(-1, 1), history_ids[rows])))
+    saveRDS(v9_history_design(prior), file.path(inputs, "history_design.rds"))
     write_counts(file.path("history", paste0("earlier_project_", i), "counts.csv"),
                  history_ids[rows], c(45, 56, 57, 65)[rows])
   }

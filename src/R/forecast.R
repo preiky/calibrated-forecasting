@@ -1,6 +1,8 @@
 # Source this script in R, or run it with Rscript, from the repository folder.
 source("src/R/calibration.R")
 source("src/R/plot.R")
+source("src/R/v9.R")
+source("src/R/v9_history.R")
 
 write_output <- function(table, directory, name) {
   write.csv(table, file.path(directory, paste0(name, ".csv")), row.names = FALSE)
@@ -89,49 +91,23 @@ run_forecast <- function(..., observed_sd = NULL) {
   d <- load_design(args[2])
   out <- args[3]
 
-  if (mode == "without" && length(args) == 3L) {
-    result <- without_history(d)
+  if ((mode == "without" && length(args)==3L) ||
+      (mode == "with" && length(args)>=5L && length(args) %% 2L == 1L)) {
+    projects <- list()
+    if (mode == "with") {
+      paths <- args[seq(4L,length(args),by=2L)]
+      counts <- args[seq(5L,length(args),by=2L)]
+      if (anyDuplicated(normalizePath(c(args[2],paths))) || anyDuplicated(normalizePath(counts)))
+        stop("Use separate earlier projects and counts files.")
+      projects <- Map(function(directory,file) {
+        design <- v9_saved_design(directory)
+        v9_history_summary(design, read_observed(file,design))
+      },paths,counts)
+    }
+    output <- v9_probabilities(d,projects)
     open_output(out)
-    values <- save_forecast(d, result$probabilities, out)
-    write_output(data.frame(start = result$start, sd_ratio = result$ratio), out, "selection")
-    spans <- vapply(seq_len(nrow(d$C)), function(i) {
-      diff(range(d$ratings[[d$ids[which(d$C[i, ] != 0)[1]]]]))
-    }, 0.0)
-    write_output(data.frame(contrast = as.character(rownames(d$C)), votes = result$agrees,
-                            baseline = drop(d$C %*% result$anchor) * spans,
-                            requested = result$requested * spans, achieved = values$effects),
-                 out, "adjustments")
-  } else if (mode == "with" && length(args) %% 2L == 1L) {
-    directories <- args[seq_len((length(args) - 3L) / 2L) * 2L + 2L]
-    count_files <- args[seq_len((length(args) - 3L) / 2L) * 2L + 3L]
-    if (!is.null(observed_sd) && (!is.list(observed_sd) || length(observed_sd) != length(directories))) {
-      stop("Supply one observed SD entry per historical project, using NULL for defaults.")
-    }
-    if (anyDuplicated(normalizePath(c(args[2], directories), mustWork = TRUE)) ||
-        anyDuplicated(normalizePath(count_files, mustWork = TRUE))) {
-      stop("Supply separate input directories and counts for each historical project.")
-    }
-    projects <- Map(function(directory, counts) {
-      h <- load_design(directory)
-      if (length(intersect(d$ids, h$ids))) stop("Target and historical condition IDs overlap.")
-      list(design = h, observed = read_observed(counts, h))
-    }, directories, count_files)
-    if (!is.null(observed_sd)) {
-      for (i in seq_along(projects)) {
-        projects[[i]]$observed_sd <- normalize_observed_sd(observed_sd[[i]], projects[[i]]$design)
-      }
-    }
-    fitted <- fit_external_history(projects)
-    p <- with_history(d, fitted)
-    open_output(out)
-    save_forecast(d, p, out)
-    weights <- data.frame(source = sources, weight = fitted$weights)
-    if (fitted$groups) weights$historical_loss_percent_span <- fitted$loss
-    write_output(weights, out, "weights")
-    write_output(data.frame(historical_projects = fitted$projects, historical_groups = fitted$groups,
-                            mean_bias = fitted$bias,
-                            sd_ratio = fitted$ratio, contrast_gain = fitted$gain),
-                 out, "corrections")
+    save_forecast(d,output,out)
+    write_output(data.frame(version="V9", mode=mode, historical_projects=length(projects)),out,"calibration")
   } else if (mode == "evaluate" && length(args) == 5L) {
     prediction <- read_prediction(args[4], d)
     observed <- read_observed(args[5], d)

@@ -16,9 +16,7 @@ review_history <- function(history) {
 
 # List the new requests, including presentation weights and local image paths.
 forecast_presentations <- function(study, history = NULL) {
-  projects <- c(list(target = study),
-    lapply(Filter(function(x) !is.null(x$study), history), function(x) x$study))
-  projects <- setNames(projects, c("New study", names(projects)[-1]))
+  projects <- list("New study" = study)
   rows <- lapply(seq_along(projects), function(i) {
     conditions <- projects[[i]]$conditions
     do.call(rbind, lapply(names(conditions), function(id) {

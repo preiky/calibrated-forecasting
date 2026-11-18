@@ -1,6 +1,15 @@
 # Calibrated forecasting
 
-Choose the guide for your model family and whether you have earlier human responses paired with matching model forecasts. Each guide covers study design, model requests, calibration and evaluation in R.
+All four R guides use **V9**, a common calibration for open and proprietary models. Choose the provider for collecting forecasts for your **planned study**, then choose the data you can supply.
+
+| What to prepare | Without historical human data | With historical human data |
+| --- | --- | --- |
+| New study | Population, materials, rating scale, condition IDs and planned contrasts | Same |
+| New model forecasts | R collects six direct forecasts and a separate population mean/SD forecast | Same |
+| Earlier projects | No files required | At least one other project's human responses or counts, scale, condition IDs and planned contrasts |
+| Historical model forecasts | None required | None required |
+
+V9 ships with settings estimated on ten development projects. “Without human data” means the researcher supplies no human outcomes at prediction time. The historical option uses previous human responses to inform distribution shape, differences between scenarios and typical effect size. Reserve the new study's human responses for evaluation after saving the forecast.
 
 | Model family | With historical human data | Without human data |
 | --- | --- | --- |
@@ -13,4 +22,16 @@ Download and extract the [repository ZIP](https://github.com/preiky/calibrated-f
 
 Install `curl` and `jsonlite` in R. Follow your guide to set up the models, then edit a copy of [study.R](study.R) with your population, materials, rating scale and contrasts. Check the request count and prompts before running. The forecast folder contains predicted distributions, a figure, cell means and SDs, and the planned contrasts.
 
-Each guide includes a complete synthetic 2 × 3 × 4 mixed-design example that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.
+Each guide includes a complete synthetic 2 Ã— 3 Ã— 4 mixed-design example that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.
+
+
+## Reuse a completed forecast
+
+If you already collected the planned study's model outputs with an earlier guide, you can apply V9 to the saved inputs in R. Choose a new output folder for each calibration.
+
+```r
+source("src/R/forecast.R")
+run_forecast("without", "work/my_forecast/target/inputs", "work/my_forecast_v9")
+```
+
+For historical calibration, the with-data guides show how to register each earlier project using its design and human response counts. Existing study scripts can still use a saved run to recover its design. V9 derives distribution shape and effect information from the counts and does not use an observed SD override.

@@ -1,6 +1,7 @@
 /work/
 /data/
 *.csv
+!/tests/v9_expected.csv
 *.json
 *.rds
 *.RData

@@ -1,10 +1,10 @@
 # Calibrated forecast with human data for proprietary models
 
-This guide forecasts ratings for a planned study using calibration fitted on separate earlier projects.
+Use this guide when you have human responses from one or more separate earlier projects. R collects model forecasts for the planned study and applies V9 with human history.
 
 | Role | Where you define it | Which design governs this step? |
 | --- | --- | --- |
-| **Earlier projects used for calibration** | `work/history_setup.R` creates `history`. Each entry points to a saved run or a definition such as `earlier_within`. | Use each earlier project's actual groups, stimuli, presentation orders, questionnaire, scoring and scale to prepare its matching model forecasts and import its observed responses. |
+| **Earlier projects used for calibration** | `work/history_setup.R` defines `history`. | Supply observed human ratings or counts together with their scales, condition IDs and planned contrasts. |
 | **Planned study being forecast** | `work/my_study.R` defines `study` and loads `history`. | Use the planned design, materials, outcome and contrasts to define the new forecasts. Use responses from the planned study later to evaluate its saved forecast. |
 
 The designs can differ. In this example, three earlier projects supply nine historical targets across a two-group between-participant design, a three-stimulus within-participant design and a 2 × 2 mixed design. The **2 × 3 × 4 mixed design belongs to the planned study**. It defines 24 new forecast targets.
@@ -42,73 +42,38 @@ use_openai_key()
 
 The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. With this route, OpenAI receives the study materials and any images specified in the study file. Historical and target human ratings are not sent to the provider. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-This prospective R workflow uses the final settings for calibration with access to human data in the manuscript (Methods and Supplementary Information §3.3 and Table 10). Each model family is calibrated separately. Figure 2 also reports a project-excluded benchmark with fold-specific settings.
+R uses the same frozen **V9** rule for open and proprietary models. For each condition of the planned study, it collects six direct forecasts and a separate population mean and SD, then reconstructs two distributions from those moments. V9 weights the forecasts using their agreement across instructions, estimates condition means and distribution shapes, and derives each effect from the final means. Use consistent IDs for repeated manipulations, for example `park_control`, `park_info`, `bus_control` and `bus_info`. The shared words let V9 recognize analogous contrasts across scenarios.
 
 ## 2. Earlier projects for calibration
 
-Start with one file per earlier project or part. For each file, identify the participant, condition or group, stimulus, and scored response or raw question columns. Compare those columns with the targets in the saved forecast or in your definition of that earlier study. Load the helpers and create your local working folder:
+Prepare a separate design and human dataset for each earlier project. You need the possible ratings, the IDs of the conditions people actually saw, the observed response distribution per condition and the planned contrasts. Individual ratings can be converted to counts in R. Use the original scoring rule for composite outcomes. Means and SDs alone cannot recover the full response distributions.
+
+For example, suppose an earlier project compared a control and a message condition on a 1–7 scale. A counts file has columns `condition,rating,count`. List every **allowed** rating in the design, even if nobody selected it. Omitted count rows on that scale are treated as zero. Save this setup in `work/history_setup.R`, replacing the file path and IDs with your own.
 
 ```r
 source("src/R/automate.R")
-dir.create("work", showWarnings = FALSE)
-```
-
-Calibration uses the **errors of eight matching model forecasts on earlier projects**. Each earlier project supplies both its human response distributions and the model predictions for the same outcomes.
-
-| What you have for an earlier project | What to do |
-| --- | --- |
-| Survey export or rating counts and a matching saved model run | Link them below. The saved run supplies the scale, targets, contrasts and model predictions. |
-| Survey export and original materials, with forecasts still to collect | Define the earlier study once so that the models can forecast what participants saw and rated. Use [route B](#b-define-an-earlier-study-and-collect-its-model-forecasts). |
-| Survey export alone, with neither matching forecasts nor the materials to generate them | Follow the without-human-data guide for the new forecast. |
-
-#### Connect a dataset and a matching saved run
-
-Use the folder that contains the earlier run's `target/inputs/`. For a CSV or TSV with one scored row per response, specify the target and score columns.
-
-```r
+earlier_study <- history_design(
+  conditions = c("control", "message"), ratings = 1:7,
+  contrasts = planned_contrast("message_minus_control", c(control = -1, message = 1)),
+  project_id = "earlier_trial")
 history <- list(
-  earlier_between = history_from_responses(
-    run = "work/earlier_between_run",
-    data = "work/earlier_between_responses.csv",
-    file = "work/earlier_between_counts.csv",
-    targets = "Group", rating = "Score", prefix = "hb"
-  )
+  earlier_trial = history_project(study = earlier_study, counts = "work/earlier_counts.csv")
 )
 review_history(history)
 ```
 
-Here `control` and `message` map to `hb_control` and `hb_message`. Omit the prefix if the codes already match. For a mixed-design file with two ID columns, use `targets = c("Group", "Item")` in that order. For a table with `condition,rating,count`, use `format = "counts"` and omit the column mapping. The saved inputs include the six direct forecasts plus the two reconstructions or the predicted moments used to compute them. Published means, SDs, an effect size or one final calibrated forecast alone do not supply the eight source-specific errors.
-
-Run the import once. In `work/history_setup.R`, use `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")` as the list entry in later sessions. Use one entry per independent project. Define the study you want to forecast separately in step 3.
-
-Earlier projects can differ in design and measurement. When matching model forecasts are saved, use the earlier design to map the response columns to the saved targets. Re-enter study materials and presentation orders only if you need to collect the earlier model forecasts. Use one entry in `history` per separate project, with a separate counts file for each. A project with more items or respondents does not receive more total weight in fitting simply because it is larger. Within each project, the fitting retains the relative weights of its targets and contrasts. The guide's template uses equal target weights by default.
-
-| Example earlier project | Forecast targets | Rating scale | How to prepare responses |
-| --- | --- | --- | --- |
-| `earlier_between` | 2 groups | 1–5 | Use the group and rating columns. |
-| `earlier_within` | 3 items, pooled over assigned orders | 1–7 | Name the rating column for each item; keep one response per participant and item. |
-| `earlier_mixed` | 2 groups × 2 items, pooled over order within each group | 0–10 | Join the group and item codes; keep one response per participant and item. |
-
-The numbers above are examples. Map as many stimulus IDs as the earlier study used. In a mixed design the targets are the administered group and stimulus pairs. Questionnaire items that form a composite map to one score per participant and target. See the [import examples below](#match-the-export-to-the-earlier-study) for uneven layouts and all supported formats.
-
-#### Preserve recorded SDs when reusing published results
-
-R computes the observed SD from the rating frequencies by default. If an earlier project recorded SDs using its own convention, pass those values in original rating units as `observed_sd`, named by saved target ID. The benchmark uses the recorded SD for each earlier target. For example:
+If you have individual responses, create the counts file once before sourcing the setup above. For a survey with condition column `group` and scored outcome `score`, run the following after defining `earlier_study`.
 
 ```r
-earlier_project <- history_project(
-  run = "work/earlier_between_run",
-  counts = "work/earlier_between_counts.csv",
-  observed_sd = c(hb_control = 0.96, hb_message = 1.08)
-)
+response_counts("work/earlier_responses.csv", "work/earlier_counts.csv",
+                study = earlier_study, targets = "group", rating = "score")
 ```
 
-Replace these illustrative numbers with SDs calculated on the same cases and scores as the counts. Add this entry to `history`. You can also pass `observed_sd` to `history_from_responses()`. For a combined project, attach the named SDs for all applicable parts to the combined entry, for example `combined_history$observed_sd <- c(part1_control = 0.96, part2_control = 1.08)`. Retain this setting in the study script when resuming. Counts are still needed to calculate distribution errors, even when means and SDs are available.
-
+Add one named entry to `history` per independent project. Keep its ID distinct from the planned project's ID. Conditions can have the same names across projects. Condition and contrast weights default to equal weights within their respective sets. Supply condition weights through `history_design(..., weights = ...)` and contrast weights through `planned_contrast(..., weight = ...)` when the design calls for them. Keep the human files local. Only the new study requires model forecasts.
 
 ### Match the export to the earlier study
 
-Use UTF-8 CSV or TSV with a header. Comma, semicolon and tab separators are accepted. Semicolon-separated exports can use a decimal comma. Use a separate file for each project or part. Match that study's forecast target IDs and rating scale.
+Use UTF-8 CSV or TSV with a header. Comma, semicolon and tab separators are accepted. Semicolon-separated exports can use a decimal comma. Use a separate file for each project or part. Match the condition IDs and rating scale recorded in that historical study.
 
 | Layout | R import |
 | --- | --- |
@@ -118,7 +83,7 @@ Use UTF-8 CSV or TSV with a header. Comma, semicolon and tab separators are acce
 | Raw composite items, wide | `composite_counts()` with `columns = c(item_id = "CSV_column", ...)`. |
 | Raw composite items, long | `composite_counts()` with `item = "item_id", rating = "raw_rating"`. |
 
-Use `study = earlier_study` when the study definitions exist and model forecasts still need collecting. Use `run = "work/earlier_run"` when importing against a saved forecast. For between-participant data, use the group or condition column as the target ID. For within-participant data, use the stimulus column. For mixed data, use `targets = c("group", "stimulus")` to form IDs like `control_park`. Set `prefix` only if it is part of the forecast IDs.
+Use `study = earlier_study` to import human responses using their historical design. Use `run = "work/earlier_run"` when importing against a saved forecast. For between-participant data, use the group or condition column as the target ID. For within-participant data, use the stimulus column. For mixed data, use `targets = c("group", "stimulus")` to form IDs like `control_park`. Set `prefix` only if it is part of the forecast IDs.
 
 Count targets from the design of each earlier study. The rating columns in the export tell you how to map the responses.
 
@@ -132,7 +97,7 @@ Count targets from the design of each earlier study. The rating columns in the e
 ```r
 # Already scored, long format
 response_counts("work/mixed.tsv", "work/mixed_counts.csv",
-  run = "work/mixed", targets = c("group", "stimulus"), rating = "score")
+  study = earlier_study, targets = c("group", "stimulus"), rating = "score")
 
 # Already scored, wide format with one column per stimulus
 wide <- wide_responses("work/earlier.csv", items = c(park = "Q1", bus = "Q2"), group = "Group")
@@ -140,7 +105,7 @@ response_counts(wide, "work/earlier_counts.csv", study = earlier_study,
   targets = c("group", "item"), rating = "rating")
 
 # Already tabulated, with full target IDs
-import_count_table("work/totals.tsv", "work/validated_counts.csv", run = "work/earlier")
+import_count_table("work/totals.tsv", "work/validated_counts.csv", study = earlier_study)
 ```
 
 Apply your prespecified exclusions before import. For already scored long or wide files, `drop_missing = TRUE` skips missing ratings. Counts tables have no information about how many responses were excluded. Use `attr(counts, "excluded")` to inspect exclusions returned by the scored or composite imports.
@@ -173,7 +138,7 @@ Omit `group` and use `targets = "item"` for a within-only study. Extend both col
 
 #### Composite scores
 
-For a saved forecast, pass its run directory to `composite_counts()` to reuse its scoring rule. If you still need to forecast the earlier study, add that study’s original scoring rule to `earlier_study` as shown below, then pass `study = earlier_study` to `composite_counts()` in place of `run`.
+For a saved forecast, pass its run directory to `composite_counts()` to reuse its scoring rule. When importing from the historical design, add that study’s original scoring rule to `earlier_study` as shown below, then pass `study = earlier_study` to `composite_counts()` in place of `run`.
 
 ```r
 earlier_study$composite <- composite_score(
@@ -191,7 +156,7 @@ For wide raw data, use one row per participant and forecast target and one colum
 
 ```r
 counts <- composite_counts("work/earlier_survey.csv", "work/composite_counts.csv",
-  run = "work/earlier_forecast", participant = "participant_id",
+  study = earlier_study, participant = "participant_id",
   targets = c("group", "stimulus"),
   columns = c(trust = "Q1", worry = "Q2", clarity = "Q3"))
 attr(counts, "excluded")
@@ -199,7 +164,7 @@ attr(counts, "excluded")
 
 For a long file replace `columns` with `item = "item_id", rating = "raw_rating"`. The missing-item rule is applied separately to each participant–target pair.
 
-Set `targets` to the columns that identify the outcome in the earlier forecast. For one composite per group and stimulus, use `targets = c("group", "stimulus")`. For one composite per participant in a group-level forecast, use the group column alone. Set the item mapping separately for each earlier project so it matches that project’s scoring rule.
+Set `targets` to the columns that identify the outcome in the earlier study. For one composite per group and stimulus, use `targets = c("group", "stimulus")`. For one composite per participant in a group-level forecast, use the group column alone. Set the item mapping separately for each earlier project so it matches that project’s scoring rule.
 
 #### Check your mapping before fitting
 
@@ -215,161 +180,15 @@ For a saved run, replace `study = earlier_study` with `run = "work/earlier_run"`
 | --- | --- |
 | Unexpected target IDs or missing targets | Inspect the exact code, column order and prefix. For a mixed design with different stimuli by group, include only the pairs that participants could see. |
 | No usable ratings for a target | Confirm that the export contains valid responses for that target and check how blanks and excluded participants were handled. |
-| Ratings outside the allowed scale | Match the earlier forecast scale and the earlier scoring rule. For multiple questionnaire questions, map the original item answers to the earlier composite definition. |
+| Ratings outside the allowed scale | Match the earlier study scale and the earlier scoring rule. For multiple questionnaire questions, map the original item answers to the earlier composite definition. |
 | The counts file already exists | Keep the existing file when resuming with the same inputs. To test a new mapping, write to a new file and update `history_setup.R`. |
 
 
-For each project, choose the route below that matches what you have. You can mix routes in a single forecast.
+You can combine previously saved designs and newly entered designs in the same forecast.
 
-### A. Reuse saved model forecasts
+### Using a saved design
 
-Use the **run folder** from the earlier forecast, the one containing `target/inputs/` and `forecast/`. If you have tabulated counts, check and convert them with `import_count_table()` using `condition,rating,count`. Otherwise create it from the earlier project's responses:
-
-```r
-# Group and Score are columns in the earlier project's response export.
-response_counts(
-  "work/earlier_between_responses.csv", "work/earlier_between_counts.csv",
-  run = "work/earlier_between_run", targets = "Group", rating = "Score",
-  prefix = "hb"
-)
-```
-
-Use `prefix = "hb"` only if the saved run used IDs such as `hb_control` and the export contains `control`. If the export already uses the exact target IDs, omit `prefix`. To check the saved IDs and make a blank spreadsheet instead, run `forecast_counts("work/earlier_between_run", file = "work/earlier_between_counts.csv")`. Fill in the count for every rating, using zero for ratings nobody selected.
-
-In `work/history_setup.R`, register that project with `history_project(run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv")`. This makes no model requests for the saved project. Check that the saved inputs came from the intended model family, model versions and settings; the counts check cannot verify those choices. Use the same response reshaping examples below for saved within and mixed runs; pass `run = "..."` in place of `study = ...`.
-
-### B. Define an earlier study and collect its model forecasts
-
-Create `work/history_setup.R` and put the earlier study definitions in it. Use the original materials, design IDs, scale and contrasts of each earlier project. In the Console, run `source("src/R/automate.R")` and `source("work/history_setup.R")`. Run each import command once with the corresponding survey export. Add the final `history` list to the script after the counts files exist. Keeping the imports separate lets you source the script again without trying to recreate the counts. Use names such as `earlier_between`, `earlier_within` and `earlier_mixed` for these definitions. In step 3, `study` will refer to the planned study. R uses the local survey files and counts for calibration. Model requests contain the earlier study materials and questions. Recreate the earlier prompts from the study materials without using the observed ratings to change the prompts or choose model settings.
-
-**Earlier between-participant study.** The export has columns `Group` (codes `control` or `message`) and `Score` (numeric ratings). Here the response code `message` maps to the forecast target `hb_message`.
-
-```r
-earlier_between <- list(
-  project_id = "earlier_between",
-  population = "Adults living in Sweden",
-  question = "How convincing is this message?",
-  ratings = 1:5, anchors = "1 = Not at all; 5 = Very",
-  conditions = list(
-    hb_control = stimulus("The town is considering a new park."),
-    hb_message = stimulus("The town is considering a new park to make walking easier.")
-  ),
-  contrasts = compare_to_reference(c("hb_control", "hb_message"), "hb_control")
-)
-```
-
-```r
-response_counts(
-  "work/earlier_between_responses.csv", "work/earlier_between_counts.csv",
-  study = earlier_between, targets = "Group", rating = "Score", prefix = "hb"
-)
-```
-
-**Earlier within-participant study.** The export has one row per participant, with scores in columns `Q1`, `Q2`, and `Q3` for the same three items regardless of presentation order. If your export uses columns for *positions* rather than item identities, use `position_responses()` to pair each score with the item actually shown. See [ratings stored by position](#ratings-stored-by-position). This example uses three cyclic orders with equal assignment; pass your actual `orders` and `weights` if they differ.
-
-```r
-within_items <- list(
-  parks = stimulus("Add more parks."),
-  transit = stimulus("Add more bus routes."),
-  paths = stimulus("Add more cycle paths.")
-)
-earlier_within <- list(
-  project_id = "earlier_within",
-  population = "Adults living in Sweden",
-  question = "How much do you support this proposal?",
-  ratings = 1:7, anchors = "1 = Strongly oppose; 7 = Strongly support",
-  conditions = ordered_conditions(within_items, prefix = "hw"),
-  contrasts = compare_to_reference(c("hw_parks", "hw_transit", "hw_paths"), "hw_parks")
-)
-```
-
-```r
-within_scores <- wide_responses(
-  "work/earlier_within_responses.csv",
-  items = c(parks = "Q1", transit = "Q2", paths = "Q3")
-)
-response_counts(
-  within_scores, "work/earlier_within_counts.csv",
-  study = earlier_within, targets = "item", prefix = "hw"
-)
-```
-
-**Earlier mixed study.** The export is already long: it has one scored row per participant and item, with columns `Group` (`plain` or `info`), `Item` (`parks` or `paths`) and `Score`. In this example, the two orders are assigned equally in the plain group and 2:1 in the info group.
-
-```r
-mixed_items <- list(
-  parks = stimulus("Add more parks."),
-  paths = stimulus("Add more cycle paths.")
-)
-mixed_orders <- list(parks_first = c("parks", "paths"),
-                     paths_first = c("paths", "parks"))
-earlier_mixed <- list(
-  project_id = "earlier_mixed",
-  population = "Adults living in Sweden",
-  question = "How much do you support this proposal?",
-  ratings = 0:10, anchors = "0 = Strongly oppose; 10 = Strongly support",
-  conditions = c(
-    ordered_conditions(mixed_items, orders = mixed_orders, prefix = "hm_plain"),
-    ordered_conditions(mixed_items, orders = mixed_orders, weights = c(2, 1),
-                       prefix = "hm_info", introduction = "Consider the expected benefits.")
-  ),
-  contrasts = average_item_contrast("info_minus_plain", names(mixed_items),
-                                   positive = "hm_info", negative = "hm_plain")
-)
-```
-
-```r
-response_counts(
-  "work/earlier_mixed_responses.csv", "work/earlier_mixed_counts.csv",
-  study = earlier_mixed, targets = c("Group", "Item"), rating = "Score", prefix = "hm"
-)
-```
-
-For instance, the rows below contribute two ratings to `hm_info_parks` and one to `hm_plain_paths`. The actual file must contain usable ratings for **all four** targets. A mixed export in wide format can first be reshaped with `wide_responses(data, items = c(parks = "Q1", paths = "Q2"), group = "Group")`; then use `targets = c("group", "item")` and leave `rating` at its default.
-
-```text
-Group,Item,Score
-info,parks,7
-info,parks,7
-plain,paths,4
-```
-
-The count table includes one row per allowed rating and target. For the rows above it includes `hm_info_parks,7,2` and `hm_plain_paths,4,1`. The helper checks that the IDs match and that scores are on the specified scale. It does not reverse-score items, compute composites, remove duplicate participant rows or apply study exclusions. Do those steps first using the original scoring and analysis rules. Blank scores stop the conversion unless you explicitly use `drop_missing = TRUE`. Order is not a target column here: the forecasts already mix orders within each item and group. Pool observed ratings within the matching item and group. If realized order shares differ materially from those used for the forecast, align the historical forecast mixture and observed counts before fitting; the helper does not reweight ratings by order.
-
-**Several experiments or scales in one earlier project.** If they share a scale and can be specified together, use one study definition with distinct target and contrast names. Otherwise, give each part its own study file, choose a different `output` folder for each, and use `calibration <- "without"` to collect the source forecasts. Use the same model family and settings as in the new study. The combination uses those source forecasts, regardless of the calibration applied in the part's saved figure. Make its counts file as above, then combine the runs into **one** historical entry:
-
-```r
-combined_history <- combine_history_runs(
-  runs = c("work/prior_part_a", "work/prior_part_b"),
-  counts = c("work/prior_a_counts.csv", "work/prior_b_counts.csv"),
-  output = "work/prior_combined"
-)
-# Add prior_combined = combined_history inside your history <- list(...) below.
-```
-
-Run this once in the Console after making the part files. On later sessions use `history_project(run = "work/prior_combined", counts = "work/prior_combined/target_counts.csv")` in the history list. Use distinct target and contrast names across the parts. Parts have equal relative weight by default; use `weights` if the original analysis specified a different weighting. Each part keeps its scale and its own contrasts. The tool does not compare means across incompatible scales. Keep unadministered group-by-item combinations out of the study definitions and counts.
-
-### Register the earlier projects
-
-After generating the counts files, add this list to the end of `work/history_setup.R`. Each list name is a project ID. Load this file with `source("work/history_setup.R")` in the planned study script in place of `history <- NULL`. The condition IDs in the historical projects must be distinct from those in the new study. This example reuses the between forecasts and generates the other two sets from their study definitions:
-
-```r
-history <- list(
-  earlier_between = history_project(
-    run = "work/earlier_between_run", counts = "work/earlier_between_counts.csv"
-  ),
-  earlier_within = history_project(
-    study = earlier_within, counts = "work/earlier_within_counts.csv"
-  ),
-  earlier_mixed = history_project(
-    study = earlier_mixed, counts = "work/earlier_mixed_counts.csv"
-  )
-)
-```
-
-Check the list with `review_history(history)`. If the between forecasts also need generating, replace its `run = ...` with `study = earlier_between`. The preview validates all count files before sending requests. In this setup, reusing the saved between run adds zero requests. The within project adds nine presentations and the mixed project adds eight. With the 2 × 3 × 4 planned design and 20 participant draws per presentation, the preview would report (96 + 9 + 8) × (6 + 20) = 2,938 requests.
-
-If you have no suitable earlier projects, use the [guide without human data](Calibrated_forecast_ProprietaryModel_without_human_data.md).
+If an earlier run is already available, its input folder can supply the design and scale. For example, replace the entry above with `history_project(run = "work/earlier_run", counts = "work/earlier_counts.csv")`. V9 uses the observed responses for historical calibration. You do not need to rerun the old models or use the same provider. For an earlier project with multiple parts, register the parts together as one project so it receives one project's weight. The helper `combine_history_runs()` supports previously saved runs.
 
 ## 3. Define the planned study to forecast
 
@@ -573,7 +392,7 @@ Leave `execute <- FALSE` in the study file, save it and run this in the Console:
 source("work/my_study.R")
 ```
 
-The preview checks your inputs and shows the request count. The three image conditions above use 78 requests (9 decision and 69 generative) with the default 20 participant repetitions. Each presentation uses the full set of forecast instructions; the R script handles the individual requests. If you specify several orders, the script runs each presentation and pools the source distributions using the assignment shares before calibration. The preview includes requests for earlier projects only if you ask the script to generate their forecasts.
+The preview checks your inputs and shows the request count. The three image conditions above use 78 requests (9 decision and 69 generative) with the default 20 participant repetitions. Each presentation uses the full set of forecast instructions; the R script handles the individual requests. If you specify several orders, the script runs each presentation and pools the source distributions using the assignment shares before calibration. Both calibration modes make model requests only for the planned study.
 
 Before executing, inspect the targets, presentation weights and prompt text. R prints the image position or attachment path.
 
@@ -589,7 +408,7 @@ When the plan is correct, set `execute <- TRUE`, save the file, and run the same
 
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script, images and historical files at their original paths when resuming.
 
-The method gives more weight to sources with lower historical distribution and contrast errors. It fits the weights and corrections on the earlier projects, then applies the fitted weights and half of each estimated correction to the new forecasts. The output includes `weights.csv` and `corrections.csv`, which also reports the numbers of historical projects and contrast-connected groups.
+Historical human outcomes inform distribution shape, typical effect magnitude and between-scenario dispersion. `calibration.csv` records V9, the mode and the number of historical projects.
 
 ### Troubleshoot the preview and run
 
@@ -651,7 +470,7 @@ results$figure
 read.csv(file.path(run, "scores", "summary.csv"))
 ```
 
-Expect 920 simulated requests. This includes 768 for the new study and 152 for 19 presentations across three earlier projects. The script generates and imports a between-participant file (2 groups, 1–5), a wide within-participant file (3 stimuli, 1–7) and a long mixed file (2 groups × 2 stimuli, 0–10). Inspect the raw files and corresponding counts in `file.path(dirname(run), "earlier_responses")`. The historical counts printed before the run cover nine targets across the three projects.
+Expect 768 simulated requests for the new study. The three historical projects use local human data. The script generates and imports a between-participant file (2 groups, 1–5), a wide within-participant file (3 stimuli, 1–7) and a long mixed file (2 groups × 2 stimuli, 0–10). Inspect the raw files and corresponding counts in `file.path(dirname(run), "earlier_responses")`. The historical counts printed before the run cover nine targets across the three projects.
 
 The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
 
@@ -661,24 +480,24 @@ The script saves the forecast before generating the synthetic evaluation respons
 
 | Target | Mean | SD |
 | --- | ---: | ---: |
-| `plain_council_parks` | 2.71 | 0.76 |
-| `benefits_council_parks` | 3.15 | 0.76 |
+| `plain_council_parks` | 3.21 | 0.87 |
+| `benefits_council_parks` | 3.56 | 0.82 |
 
-`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0206** at score 1. Each panel shows the full distribution for a target.
+`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0157** at score 1. Each panel shows the full distribution for a target.
 
 | Planned contrast | Difference in points | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| `benefits_minus_plain` | 0.41 | 0.79 | 0.51 |
-| `benefits_minus_plain_council` | 0.41 | 0.79 | 0.51 |
-| `framing_by_source_experts_vs_council` | 0.00 | 0.79 | 0.00 |
+| `benefits_minus_plain` | 0.34 | 0.88 | 0.39 |
+| `benefits_minus_plain_council` | 0.35 | 0.89 | 0.39 |
+| `framing_by_source_experts_vs_council` | 0.01 | 0.88 | 0.01 |
 
 The standardized effect divides the mean difference by the marginal SD across the targets in that contrast.
 
 ![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/factorial-with.png)
 
-The historical counts above include eight usable ratings for `hb_control`, eight for `hw_parks` and three for `hm_info_parks`. In `weights.csv`, the maximum-entropy source has weight **0.156** and the decision participant source **0.146**. The row in `corrections.csv` reports three earlier projects, mean bias **−0.009**, SD ratio **1.060** and contrast gain **1.779**.
+In this example, `calibration.csv` records V9 with three historical projects.
 
-In `scores/summary.csv` the calibrated forecast has a distribution error of **11.21%** and a mean absolute contrast error of **5.46%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
+In `scores/summary.csv` the calibrated forecast has a distribution error of **10.43%** and a mean absolute contrast error of **6.55%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
 
 #### Optional three-condition example
 
@@ -686,9 +505,9 @@ For a shorter example, run `source("src/R/practice.R")` and `short_run <- run_pr
 
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| Degree − no degree | 11.58 | 18.38 | 0.63 |
-| Degree with explanation − no degree | 13.20 | 18.35 | 0.72 |
-| Average of the two degree conditions − no degree | 12.39 | 18.36 | 0.67 |
+| Degree − no degree | 8.78 | 20.67 | 0.42 |
+| Degree with explanation − no degree | 10.97 | 20.56 | 0.53 |
+| Average of the two degree conditions − no degree | 9.87 | 20.62 | 0.48 |
 
 ![Synthetic forecast distributions and planned contrasts](assets/practice-with.png)
 

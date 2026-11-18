@@ -57,7 +57,7 @@ forecast_results <- function(run = "work/my_forecast", show_plot = interactive()
 }
 
 forecast_counts <- function(run = "work/my_forecast", file = file.path(run, "target_counts.csv")) {
-  design <- load_design(file.path(run, "target", "inputs"))
+  design <- v9_saved_design(file.path(run, "target", "inputs"))
   if (file.exists(file)) stop("The counts file already exists: ", file)
   rows <- lapply(design$ids, function(id) {
     data.frame(condition = id, rating = design$ratings[[id]], count = NA_integer_)

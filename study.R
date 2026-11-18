@@ -30,15 +30,13 @@ study <- list(
 # and set study$ratings <- composite_ratings(study$composite).
 
 history <- NULL
-# For calibration = "with", supply one entry per separate earlier project.
-# history <- list(
-#   earlier_project_a = history_project(run = "work/project_a",
-#                            counts = "work/project_a_counts.csv"),
-#   earlier_project_b = history_project(study = historical_study,
-#                            counts = "work/project_b_counts.csv")
-# )
-# Define historical_study using the same structure as study, with matching
-# project_id and condition IDs distinct from the target study.
+# For calibration = "with", register separate human projects locally.
+# earlier <- history_design(c("control","message"), ratings=1:7,
+#                          project_id="earlier_trial")
+# history <- list(earlier_trial = history_project(study=earlier,
+#                         counts="work/earlier_counts.csv"))
+# Counts columns: condition, rating, count. With two conditions the default
+# contrast is the second minus the first. A historical model run is optional.
 
 # Preview checks your setup; execute = TRUE also sends requests and saves the forecast.
 run_study(study, provider, calibration, output, participant_repeats, history, execute)

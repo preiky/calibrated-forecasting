@@ -34,7 +34,7 @@ use_openai_key()
 
 The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. With this route, OpenAI receives the study materials and any images specified in the study file. Historical and target human ratings are not sent to the provider. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-This prospective R workflow uses the final fixed rule for calibration without access to human data in the manuscript (Methods and Supplementary Information §3.2 and Table 10). Figure 2 also reports a project-excluded benchmark with fold-specific settings.
+R uses the same frozen **V9** rule for open and proprietary models. For each condition of the planned study, it collects six direct forecasts and a separate population mean and SD, then reconstructs two distributions from those moments. V9 weights the forecasts using their agreement across instructions, estimates condition means and distribution shapes, and derives each effect from the final means. Use consistent IDs for repeated manipulations, for example `park_control`, `park_info`, `bus_control` and `bus_info`. The shared words let V9 recognize analogous contrasts across scenarios.
 
 ## 2. Define the planned study
 
@@ -254,7 +254,7 @@ When the plan is correct, set `execute <- TRUE`, save the file, and run the same
 
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script, images and historical files at their original paths when resuming.
 
-The fixed rule starts from the generative population forecast when the mean generative participant SD divided by the mean generative population SD is below 0.60. Otherwise it starts from the decision participant forecast. It requests a 10% larger contrast when at least seven of eight sources agree with the selected direction and a 5% smaller contrast otherwise. It reconciles contrasts that share conditions. It then combines the adjusted starting and maximum-entropy forecasts with weights of 75% and 25%. The output includes `selection.csv` and `adjustments.csv`.
+V9 uses the settings bundled with this guide. Set `calibration <- "without"` and `history <- NULL`. Supply the new study design and model forecasts. Human outcomes for this study are needed only if you later evaluate the saved forecast. The output includes `calibration.csv` with the method version and mode.
 
 ### Troubleshoot the preview and run
 
@@ -326,24 +326,24 @@ The script saves the forecast before generating the synthetic evaluation respons
 
 | Target | Mean | SD |
 | --- | ---: | ---: |
-| `plain_council_parks` | 2.92 | 0.74 |
-| `benefits_council_parks` | 3.26 | 0.73 |
+| `plain_council_parks` | 3.21 | 0.87 |
+| `benefits_council_parks` | 3.56 | 0.84 |
 
-`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0055** at score 1. Each panel shows the full distribution for a target.
+`probabilities.csv` has one row per target and possible composite score. For example, `plain_council_parks` has probability **0.0160** at score 1. Each panel shows the full distribution for a target.
 
 | Planned contrast | Difference in points | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| `benefits_minus_plain` | 0.32 | 0.77 | 0.42 |
-| `benefits_minus_plain_council` | 0.32 | 0.77 | 0.42 |
-| `framing_by_source_experts_vs_council` | 0.00 | 0.77 | 0.00 |
+| `benefits_minus_plain` | 0.34 | 0.90 | 0.38 |
+| `benefits_minus_plain_council` | 0.35 | 0.90 | 0.39 |
+| `framing_by_source_experts_vs_council` | 0.01 | 0.90 | 0.01 |
 
 The standardized effect divides the mean difference by the marginal SD across the targets in that contrast.
 
 ![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/factorial-without.png)
 
-Here `selection.csv` gives a participant-to-population SD ratio of **0.850** and selects the decision participant forecast (`D.A`). For `benefits_minus_plain`, `adjustments.csv` records **8** agreeing sources, a starting contrast of **0.292** and an achieved contrast of **0.321** points.
+Here `calibration.csv` records V9 with zero historical projects.
 
-In `scores/summary.csv` the calibrated forecast has a distribution error of **10.42%** and a mean absolute contrast error of **6.87%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
+In `scores/summary.csv` the calibrated forecast has a distribution error of **10.56%** and a mean absolute contrast error of **6.55%** of the score range. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
 
 #### Optional three-condition example
 
@@ -351,9 +351,9 @@ For a shorter example, run `source("src/R/practice.R")` and `short_run <- run_pr
 
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
-| Degree − no degree | 9.43 | 17.91 | 0.53 |
-| Degree with explanation − no degree | 10.47 | 17.90 | 0.59 |
-| Average of the two degree conditions − no degree | 9.95 | 17.89 | 0.56 |
+| Degree − no degree | 8.78 | 20.62 | 0.43 |
+| Degree with explanation − no degree | 10.97 | 20.54 | 0.53 |
+| Average of the two degree conditions − no degree | 9.87 | 20.59 | 0.48 |
 
 ![Synthetic forecast distributions and planned contrasts](assets/practice-without.png)
 

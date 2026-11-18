@@ -263,63 +263,33 @@ run_study <- function(study, provider = c("ollama", "openai"),
           (is.null(entry$study) == is.null(entry$directory))) {
         stop("Supply counts and exactly one of study and directory for ", id, ".")
       }
-      spec <- NULL
-      files <- character()
       if (!is.null(entry$study)) {
         declared <- entry$study$project_id
-        if (!is.null(declared) && !identical(declared, id)) {
-          stop("The historical study's project_id must match its name in history: ", id, ".")
-        }
-        spec <- study_spec(entry$study, provider)
-        scales <- setNames(rep(list(spec$study$ratings), length(spec$ids)), spec$ids)
-        design <- list(ids = spec$ids, ratings = scales, x = scales)
+        if (!is.null(declared) && !identical(declared,id)) stop("Check the historical project ID: ", id)
+        design <- v9_history_design(entry$study)
       } else {
         for (run in entry$runs) {
-          if (isTRUE(execute) && identical(transport, forecast_http) &&
-              (file.exists(file.path(run, ".synthetic-example")) ||
-               file.exists(file.path(run, ".manual-practice")))) {
-            stop("Use a real forecast run for historical project ", id, ".")
-          }
-          plan_file <- file.path(run, "study_plan.rds")
-          if (!file.exists(plan_file)) next
-          saved <- readRDS(plan_file)
-          if (identical(saved$target$study$project_id, study$project_id)) {
-            stop("The target project cannot be used as history: ", id, ".")
-          }
-          if (!identical(saved$provider, provider) || !identical(saved$models, models)) {
-            stop("Match the provider and model IDs of the saved historical run: ", id, ".")
-          }
+          if (isTRUE(execute) && identical(transport,forecast_http) &&
+              any(file.exists(file.path(run,c(".synthetic-example",".manual-practice")))))
+            stop("Use observed human data for historical project ",id,".")
+          plan_file <- file.path(run,"study_plan.rds")
+          if (file.exists(plan_file) && identical(readRDS(plan_file)$target$study$project_id,study$project_id))
+            stop("The target project cannot be used as history: ",id)
         }
-        design <- load_design(entry$directory)
-        reconstruction <- if (file.exists(file.path(entry$directory, "moments.csv"))) {
-          "moments.csv"
-        } else "reconstructed.csv"
-        files <- file.path(entry$directory, c("conditions.csv", "contrasts.csv", "direct.csv", reconstruction))
+        design <- v9_saved_design(entry$directory)
       }
-      if (length(intersect(target$ids, design$ids))) {
-        stop("Use distinct target and historical condition IDs for ", id, ".")
-      }
-      read_observed(counts, design)
-      normalize_observed_sd(entry$observed_sd, design)
-      project <- list(spec = spec, files = files, counts = counts, checksums = tools::md5sum(c(files, counts)))
-      if (!is.null(entry$observed_sd)) project$observed_sd <- entry$observed_sd
-      project
+      read_observed(counts,design)
+      list(design=design, counts=counts, checksums=tools::md5sum(counts))
     }), ids)
-    input_paths <- unlist(lapply(historical, function(project) c(project$files, project$counts)),
+    input_paths <- unlist(lapply(historical, function(project) project$counts),
                           use.names = FALSE)
     if (anyDuplicated(normalizePath(input_paths, mustWork = TRUE))) {
       stop("Use separate input files for each historical project.")
     }
   }
-  conditions <- length(target$ids) + sum(vapply(historical, function(project) {
-    length(project$spec$ids)
-  }, 0L))
-  count_presentations <- function(spec) {
-    sum(vapply(spec$study$conditions, function(x) max(1L, length(x$presentations)), 0L))
-  }
-  presentations <- count_presentations(target) + sum(vapply(historical, function(project) {
-    count_presentations(project$spec)
-  }, 0L))
+  conditions <- length(target$ids)
+  presentations <- sum(vapply(target$study$conditions,
+    function(x) max(1L,length(x$presentations)),0L))
   n <- (6 + participant_repeats) * presentations
   message("Planned model requests: ", n, " across ", conditions,
           " targets and ", presentations, " presentations. ", 3 * presentations, " decision and ",
@@ -333,10 +303,9 @@ run_study <- function(study, provider = c("ollama", "openai"),
   uses_openai_api <- provider == "openai" && identical(transport, forecast_http)
   key <- if (uses_openai_api) Sys.getenv("OPENAI_API_KEY") else ""
   if (uses_openai_api && !nzchar(key)) stop("Set OPENAI_API_KEY before running the study.")
-  plan <- list(format = if (calibration == "with") 2L else 1L, target = target, historical = historical, provider = provider,
+  plan <- list(format = 3L, calibration_version = "V9", target = target, historical = historical, provider = provider,
                calibration = calibration, models = models, participant_repeats = participant_repeats,
-               temperature = temperature, max_output_tokens = max_output_tokens, requests = n,
-               history_files_md5 = tools::md5sum(character()))
+               temperature = temperature, max_output_tokens = max_output_tokens, requests = n)
   dir.create(output, recursive = TRUE, showWarnings = FALSE)
   plan_path <- file.path(output, "study_plan.rds")
   if (!file.exists(plan_path) && length(list.files(output, all.files = TRUE, no.. = TRUE))) {
@@ -371,12 +340,9 @@ run_study <- function(study, provider = c("ollama", "openai"),
     counts <- file.path(folder, "counts.csv")
     preserve(project$counts, counts, tail(project$checksums, 1))
     inputs <- file.path(folder, "inputs")
-    if (length(project$files)) {
-      dir.create(inputs, recursive = TRUE, showWarnings = FALSE)
-      preserve(project$files, file.path(inputs, basename(project$files)),
-               head(project$checksums, length(project$files)))
-    }
-    list(spec = project$spec, folder = folder, inputs = inputs, counts = counts)
+    dir.create(inputs,recursive=TRUE,showWarnings=FALSE)
+    saveRDS(project$design,file.path(inputs,"history_design.rds"))
+    list(inputs=inputs,counts=counts)
   })
   collect <- function(spec, directory) {
     collect_study_forecasts(spec, directory, provider, models,
@@ -384,14 +350,12 @@ run_study <- function(study, provider = c("ollama", "openai"),
   }
   target_inputs <- collect(target, file.path(output, "target"))
   history_args <- unlist(lapply(history_runs, function(project) {
-    inputs <- if (is.null(project$spec)) project$inputs else collect(project$spec, project$folder)
-    c(inputs, project$counts)
+    c(project$inputs,project$counts)
   }), use.names = FALSE)
 
   stage <- tempfile("forecast-", tmpdir = output)
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
-  do.call(run_forecast, c(as.list(c(calibration, target_inputs, stage, history_args)),
-    list(observed_sd = lapply(historical, function(project) project$observed_sd))))
+  do.call(run_forecast,as.list(c(calibration,target_inputs,stage,history_args)))
   if (!file.rename(stage, final)) stop("Could not move the forecast to ", final, ".")
   message("Final forecast saved in ", final, ".")
   invisible(final)
