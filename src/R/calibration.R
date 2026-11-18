@@ -197,13 +197,3 @@ read_observed <- function(path, d) {
 }
 
 wasserstein <- function(x, a, b) sum(diff(x) * abs(head(cumsum(a - b), -1)))
-
-normalize_observed_sd <- function(sd, design) {
-  if (is.null(sd)) return(NULL)
-  if (!is.numeric(sd) || !length(sd) || is.null(names(sd)) || anyDuplicated(names(sd)) ||
-      !all(names(sd) %in% design$ids) || any(!is.finite(sd) | sd < 0)) {
-    stop("Supply observed SDs as nonnegative finite values named by historical target ID.")
-  }
-  spans <- vapply(design$ratings[design$ids], function(x) diff(range(x)), 0.0)
-  sd / unname(spans[match(names(sd), design$ids)])
-}

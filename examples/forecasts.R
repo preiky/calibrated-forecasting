@@ -1,41 +1,31 @@
-# Offline examples use deterministic synthetic model responses.
+# Source this file from the RStudio project root. Call run_practice() for the
+# hiring example or factorial_practice() for the mixed design. Both run offline.
 source("src/R/automate.R")
 
 practice_studies <- function() {
-  make <- function(id, question, ratings, anchors, conditions, contrasts) {
-    list(project_id = id, population = "Residents of Sweden aged 18 to 85",
-         question = question, ratings = ratings, anchors = anchors,
-         conditions = conditions, contrasts = contrasts)
-  }
   targets <- c("no_degree", "degree", "degree_reason")
-  target <- make("hiring", "How moral does the hiring manager seem?", 0:100,
-                 "0 = Not at all moral; 100 = Extremely moral",
-    list(no_degree = stimulus("Read the applicant profiles and interview decision.",
+  target <- list(project_id = "hiring", population = "Residents of Sweden aged 18 to 85",
+    question = "How moral does the hiring manager seem?", ratings = 0:100,
+    anchors = "0 = Not at all moral; 100 = Extremely moral",
+    conditions = list(no_degree = stimulus("Read the applicant profiles and interview decision.",
                               image = "docs/assets/no-university-degree.png"),
          degree = stimulus("Read the applicant profiles. The manager invites the applicant with a university degree.",
                            image = "docs/assets/university-degree.png"),
          degree_reason = stimulus("The manager says the degree is relevant to the work.",
                                   image = "docs/assets/university-degree.png")),
-    rbind(compare_to_reference(targets, "no_degree"),
+    contrasts = rbind(compare_to_reference(targets, "no_degree"),
           compare_mean_sets("average_degree_minus_no_degree", targets[2:3], targets[1])))
-  between <- make("earlier_between", "How convincing is the proposal?", 1:5,
-                  "1 = Not at all; 5 = Very",
-    list(hb_control = stimulus("The town is considering a new park."),
-         hb_message = stimulus("The town is considering a new park to make walking easier.")),
-    compare_to_reference(c("hb_control", "hb_message"), "hb_control"))
-  items <- list(parks = stimulus("Add more parks."), transit = stimulus("Add more bus routes."),
-                paths = stimulus("Add more cycle paths."))
-  within <- make("earlier_within", "How much do you support this proposal?", 1:7,
-                 "1 = Strongly oppose; 7 = Strongly support",
-    ordered_conditions(items, prefix = "hw"),
-    compare_to_reference(c("hw_parks", "hw_transit", "hw_paths"), "hw_parks"))
-  items <- items[c("parks", "paths")]
-  mixed <- make("earlier_mixed", "How much do you support this proposal?", 0:10,
-                "0 = Strongly oppose; 10 = Strongly support",
-    c(ordered_conditions(items, prefix = "hm_plain"),
-      ordered_conditions(items, prefix = "hm_info", weights = c(2, 1),
-                         introduction = "Consider the expected benefits.")),
-    average_item_contrast("info_minus_plain", names(items), "hm_info", "hm_plain"))
+  between_ids <- c("hb_control", "hb_message")
+  between <- history_design(between_ids, 1:5,
+    compare_to_reference(between_ids, "hb_control"), project_id = "earlier_between")
+  within_ids <- c("hw_parks", "hw_transit", "hw_paths")
+  within <- history_design(within_ids, 1:7,
+    compare_to_reference(within_ids, "hw_parks"), project_id = "earlier_within")
+  items <- c("parks", "paths")
+  mixed_ids <- c(paste0("hm_plain_", items), paste0("hm_info_", items))
+  mixed <- history_design(mixed_ids, 0:10,
+    average_item_contrast("info_minus_plain", items, "hm_info", "hm_plain"),
+    project_id = "earlier_mixed")
   list(target = target, earlier_between = between, earlier_within = within, earlier_mixed = mixed)
 }
 
@@ -129,13 +119,7 @@ run_practice <- function(calibration = c("without", "with"), output = NULL,
   if (is.null(output)) output <- tempfile(paste0("practice-", calibration, "-"), tmpdir = "work")
   dir.create(dirname(output), recursive = TRUE, showWarnings = FALSE)
   if (file.exists(output)) stop("Choose a new practice folder.")
-  # Keep the editable definitions and response exports beside the run.
   dir.create(output)
-  dput(studies$target, file.path(output, "target_study.txt"))
-  export_practice_template(studies, calibration, output, provider)
-  if (calibration == "with") for (id in setdiff(names(studies), "target")) {
-    dput(studies[[id]], file.path(output, paste0(id, "_study.txt")))
-  }
   history <- if (calibration == "with") practice_history(studies, file.path(output, "example_responses"))
   if (!requireNamespace("jsonlite", quietly = TRUE)) stop("Install jsonlite before running the example.")
   with_seed <- function() {
@@ -159,54 +143,74 @@ run_practice <- function(calibration = c("without", "with"), output = NULL,
   invisible(file.path(output, "run"))
 }
 
-export_practice_template <- function(studies, calibration, directory, provider = "ollama") {
-  format <- function(name, value) {
-    expr <- capture.output(dput(value))
-    c(paste(name, "<-", expr[1]), expr[-1], "")
+factorial_practice_study <- function() {
+  proposals <- list(
+    parks = stimulus("Read the proposal card.\n\n[[IMAGE]]\n\nThe park would be open to everyone.",
+      image = "docs/assets/factorial-park-card.png",
+      prior_text = "The card described a public park to make walking easier."),
+    transit = stimulus("Add more bus routes."),
+    paths = stimulus("Add more cycle paths."),
+    shade = stimulus("Plant street trees to provide shade."))
+  sources <- c(council = "the local council", experts = "an independent expert panel",
+    residents = "a residents' association")
+  groups <- c(paste0("plain_", names(sources)), paste0("benefits_", names(sources)))
+  conditions <- do.call(c, lapply(seq_along(groups), function(i) {
+    ordered_conditions(proposals, prefix = groups[i],
+      introduction = paste0("The proposal comes from ", sources[(i - 1L) %% 3L + 1L], ".",
+        if (i > 3L) " Consider the expected benefits for residents."))
+  }))
+  cells <- function(group) as.vector(outer(group, names(proposals), paste, sep = "_"))
+  contrast <- rbind(
+    compare_mean_sets("benefits_minus_plain", cells(groups[4:6]), cells(groups[1:3])),
+    average_item_contrast("benefits_minus_plain_council", names(proposals), "benefits_council", "plain_council"),
+    planned_contrast("framing_by_source_experts_vs_council",
+      setNames(rep(c(1/4, -1/4), each = 8L), c(
+        cells(c("benefits_experts", "plain_council")), cells(c("plain_experts", "benefits_council"))))))
+  score <- composite_score(c(support = "How much do you support this proposal?",
+    worry = "How worried are you about this proposal?",
+    accept = "How acceptable do you find this proposal?"), 1:5, reverse = "worry", minimum = 2)
+  list(project_id = "municipal_proposals",
+    population = "Adults aged 18 to 85 living in Sweden", question = "Rate the proposal you have just seen.",
+    anchors = "1 = Not at all; 5 = Very much", composite = score, ratings = composite_ratings(score),
+    conditions = conditions, contrasts = contrast)
+}
+
+factorial_practice <- function(calibration = c("without", "with"),
+                               provider = c("ollama", "openai"),
+                               directory = tempfile("factorial-", tmpdir = "work")) {
+  calibration <- match.arg(calibration, several.ok = TRUE)
+  provider <- match.arg(provider)
+  if (file.exists(directory)) stop("Use a new practice output directory.")
+  dir.create(directory, recursive = TRUE)
+  study <- factorial_practice_study()
+  # Three separate earlier projects use their own designs and scoring.
+  history <- NULL
+  if ("with" %in% calibration) {
+    history <- practice_history(practice_studies(), file.path(directory, "earlier_responses"))
+    print(review_history(history), row.names = FALSE)
   }
-  path <- function(name) encodeString(file.path(directory, "example_responses", name), quote = '"')
-  lines <- c('# Run this file from the RStudio project folder.',
-             '# Replace the example materials, scales and response paths with your own.',
-             '# Delete the example history entries you are not using.',
-             '# Leave execute set to FALSE until you have checked the request count.',
-             'source("src/R/automate.R")',
-             paste0('provider <- "', provider, '"'),
-             paste0('calibration <- "', calibration, '"'),
-             'execute <- FALSE',
-             'output <- "work/my_forecast"',
-             '', format("study", studies$target), 'history <- NULL')
-  if (calibration == "with") {
-    for (id in setdiff(names(studies), "target")) lines <- c(lines, format(id, studies[[id]]))
-    lines <- c(lines,
-      '# Point these to your own response files. Keep the same target IDs in the definitions and counts.',
-      paste0('between_file <- ', path("earlier_between_responses.csv")),
-      paste0('within_file <- ', path("earlier_within_responses.csv")),
-      paste0('mixed_file <- ', path("earlier_mixed_responses.csv")),
-      '',
-      '# Recreate counts once after replacing the input files and definitions.',
-      paste0('between_counts <- ', path("earlier_between_counts.csv")),
-      paste0('within_counts <- ', path("earlier_within_counts.csv")),
-      paste0('mixed_counts <- ', path("earlier_mixed_counts.csv")),
-      'if (!file.exists(between_counts)) response_counts(between_file, between_counts,',
-      '    study = earlier_between, targets = "Group", rating = "Score", prefix = "hb")',
-      'if (!file.exists(within_counts)) response_counts(wide_responses(within_file,',
-      '    c(parks = "Q1", transit = "Q2", paths = "Q3")), within_counts,',
-      '    study = earlier_within, targets = "item", prefix = "hw")',
-      'if (!file.exists(mixed_counts)) response_counts(mixed_file, mixed_counts,',
-      '    study = earlier_mixed, targets = c("Group", "Item"), rating = "Score", prefix = "hm")',
-      'history <- list(',
-      '    earlier_between = history_project(study = earlier_between, counts = between_counts),',
-      '    earlier_within = history_project(study = earlier_within, counts = within_counts),',
-      '    earlier_mixed = history_project(study = earlier_mixed, counts = mixed_counts))',
-      '# If you change the input responses, choose new counts filenames before previewing again.',
-      'if (execute && any(c(between_file, within_file, mixed_file, between_counts, within_counts, mixed_counts) %in% c(',
-      paste0('    ', paste(vapply(c(paste0("earlier_", c("between","within","mixed"), "_responses.csv"),
-                                      paste0("earlier_", c("between","within","mixed"), "_counts.csv")),
-                                  path, ""), collapse = ", "), '))) {'),
-      '  stop("Replace the synthetic response paths and use new count filenames before executing.")',
-      '}')
+  runs <- setNames(file.path(directory, calibration), calibration)
+  for (mode in names(runs)) {
+    earlier <- if (mode == "with") history else NULL
+    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = FALSE)
+    set.seed(3812)
+    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = TRUE,
+      transport = practice_transport)
+    writeLines("Synthetic practice run", file.path(runs[[mode]], ".synthetic-example"))
   }
-  lines <- c(lines, '', 'run_study(study, provider, calibration, output, history = history, execute = execute)',
-             'if (execute) forecast_results(output)')
-  writeLines(enc2utf8(lines), file.path(directory, "edit_my_study.R"), useBytes = TRUE)
+
+  # Generate the new study's synthetic questionnaire export after both forecasts are saved.
+  responses <- do.call(rbind, lapply(names(study$conditions), function(id) {
+    support <- pmin(5, c(2, 3, 3, 4, 4, 2) + startsWith(id, "benefits_"))
+    data.frame(participant = paste(sub("_[^_]+$", "", id), 1:6, sep = "_"), condition = id,
+      support = support, worry = c(6 - support[1:5], NA), accept = c(3, 3, 4, 4, NA, NA))
+  }))
+  survey <- file.path(directory, "new-study-responses.csv")
+  write.csv(responses, survey, row.names = FALSE, na = "")
+  for (run in runs) {
+    counts <- composite_counts(survey, file.path(run, "target_counts.csv"), participant = "participant",
+      targets = "condition", run = run, columns = c(support = "support", worry = "worry", accept = "accept"))
+    evaluate_forecast(run, counts)
+  }
+  invisible(runs)
 }

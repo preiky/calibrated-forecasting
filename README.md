@@ -13,7 +13,7 @@ V9 ships with settings estimated on ten development projects. “Without human d
 
 | Model family | With historical human data | Without human data |
 | --- | --- | --- |
-| Open models via local Ollama | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data-1.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
+| Open models via local Ollama | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
 | Proprietary models via the OpenAI API | [With human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) |
 
 ## Get started
@@ -22,8 +22,9 @@ Download and extract the [repository ZIP](https://github.com/preiky/calibrated-f
 
 Install `curl` and `jsonlite` in R. Follow your guide to set up the models, then edit a copy of [study.R](study.R) with your population, materials, rating scale and contrasts. Check the request count and prompts before running. The forecast folder contains predicted distributions, a figure, cell means and SDs, and the planned contrasts.
 
-Each guide includes a complete synthetic 2 Ã— 3 Ã— 4 mixed-design example that runs in R and saves a forecast figure and evaluation results. The two guides with historical data also show how to prepare and check earlier survey files for different designs and response layouts.
+For a text-only study, enter the text participants will see in each condition. Attach an image only when the study uses one. Historical projects can be supplied through their design and human ratings alone.
 
+To try V9 offline, the [R examples](examples/forecasts.R) include a short hiring study and a full mixed-design study. Each guide shows how to run both and interpret their outputs.
 
 ## Reuse a completed forecast
 

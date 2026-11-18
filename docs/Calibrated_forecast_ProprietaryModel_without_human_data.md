@@ -51,6 +51,8 @@ In the file that opens, fill in the population, question, allowed ratings and sc
 
 ### Between-participant design
 
+For text-only conditions, use `stimulus("Your text")`. Add an image only when it is part of the material participants see.
+
 For this planned example, set the population to residents of Sweden aged 18–85, the question to “How moral do you think the hiring manager seems as a person?”, the ratings to `0:100`, and the anchors to “0 = Not at all moral; 100 = Extremely moral”.
 
 ```r
@@ -169,14 +171,14 @@ Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate mun
 | Source | Council, independent experts, residents' association | Between participants |
 | Proposal | Park, bus routes, cycle paths, street trees | Within participants |
 
-Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../practice_factorial.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
+Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../examples/forecasts.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
 
 The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
 
-The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `practice_factorial.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
+The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `examples/forecasts.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
 
 ```r
-source("practice_factorial.R")
+source("examples/forecasts.R")
 study <- factorial_practice_study()
 ```
 
@@ -305,7 +307,7 @@ Run this in the R Console from the downloaded project.
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
   install.packages("jsonlite", repos = "https://cloud.r-project.org")
 }
-source("practice_factorial.R")
+source("examples/forecasts.R")
 runs <- factorial_practice(calibration = "without", provider = "openai")
 run <- runs[["without"]]
 
@@ -347,7 +349,7 @@ In `scores/summary.csv` the calibrated forecast has a distribution error of **10
 
 #### Optional three-condition example
 
-For a shorter example, run `source("src/R/practice.R")` and `short_run <- run_practice("without", provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
+For a shorter example, run `source("examples/forecasts.R")` and `short_run <- run_practice("without", provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
 
 | Planned comparison | Forecast (points) | Marginal SD | Standardized effect |
 | --- | ---: | ---: | ---: |
