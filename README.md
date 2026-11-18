@@ -1,38 +1,39 @@
 # Calibrated forecasting
 
-All four R guides use **V9**, a common calibration for open and proprietary models. Choose the provider for collecting forecasts for your **planned study**, then choose the data you can supply.
+Use this R guide to predict how participants will respond in a planned study. For example, if participants will rate a proposal on a scale from 1 to 7, you can forecast the percentage who will choose each rating and how much the average rating will differ between two versions of the proposal.
 
-| What to prepare | Without historical human data | With historical human data |
+The R script asks language models to forecast responses to your study materials in several ways. Calibration combines those forecasts into one predicted response distribution for each condition. The same procedure works with open and proprietary models.
+
+## Choose your guide
+
+Both routes collect model forecasts for the **new study**. The choice depends on what you have from **earlier studies**.
+
+- **Without access to human data.** You only need the design of your planned study. The script uses calibration settings developed on ten research projects.
+- **With access to human data.** You also provide responses from at least one earlier study. For each study, supply the individual ratings or the number of people who chose each rating in each condition, along with the rating scale, condition labels and planned comparisons. These data help calibrate the shape of the predicted distributions and the size of differences between conditions. You do not need model forecasts or stimulus images from the earlier studies.
+
+Choose the row for the models you want to use and the column for the data you have.
+
+| Models | Without access to human data | With access to human data |
 | --- | --- | --- |
-| New study | Population, materials, rating scale, condition IDs and planned contrasts | Same |
-| New model forecasts | R collects six direct forecasts and a separate population mean/SD forecast | Same |
-| Earlier projects | No files required | At least one other project's human responses or counts, scale, condition IDs and planned contrasts |
-| Historical model forecasts | None required | None required |
+| Open models run locally with Ollama | [Open models without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) | [Open models with human data](docs/Calibrated_forecast_OpenModel_with_human_data.md) |
+| Proprietary models accessed through the OpenAI API | [Proprietary models without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) | [Proprietary models with human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) |
 
-V9 ships with settings estimated on ten development projects. “Without human data” means the researcher supplies no human outcomes at prediction time. The historical option uses previous human responses to inform distribution shape, differences between scenarios and typical effect size. Reserve the new study's human responses for evaluation after saving the forecast.
+## Make your first forecast
 
-| Model family | With historical human data | Without human data |
-| --- | --- | --- |
-| Open models via local Ollama | [With human data](docs/Calibrated_forecast_OpenModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_OpenModel_without_human_data.md) |
-| Proprietary models via the OpenAI API | [With human data](docs/Calibrated_forecast_ProprietaryModel_with_human_data.md) | [Without human data](docs/Calibrated_forecast_ProprietaryModel_without_human_data.md) |
+1. Download and extract the [repository ZIP](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Open **Calibrated forecasting.Rproj** in RStudio, or set the extracted folder as your working directory in R.
+2. Follow your chosen guide to install the R packages `curl` and `jsonlite` and set up the models. In a copy of [study.R](study.R), describe who will participate, what they will see, the question and response scale, and the conditions you plan to compare. Text alone is enough for a text-based study. Include an image when participants will see one.
+3. Preview the prompts and the number of model requests, then run the forecast. R saves a figure and tables with the predicted ratings, the mean and standard deviation for each condition, and the differences you specified. If you later collect human responses for this study, you can compare them with the saved forecast.
 
-## Get started
+To try the workflow first, each guide includes a short hiring example and a larger mixed-design example. Both run in R with simulated model responses. [R examples](examples/forecasts.R)
 
-Download and extract the [repository ZIP](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip). Open **Calibrated forecasting.Rproj** in RStudio, or use the extracted folder as your R working directory. If you use Git, the equivalent download is `git clone https://github.com/preiky/calibrated-forecasting.git`.
+<details>
+<summary>Already collected model forecasts for your planned study?</summary>
 
-Install `curl` and `jsonlite` in R. Follow your guide to set up the models, then edit a copy of [study.R](study.R) with your population, materials, rating scale and contrasts. Check the request count and prompts before running. The forecast folder contains predicted distributions, a figure, cell means and SDs, and the planned contrasts.
-
-For a text-only study, enter the text participants will see in each condition. Attach an image only when the study uses one. Historical projects can be supplied through their design and human ratings alone.
-
-To try V9 offline, the [R examples](examples/forecasts.R) include a short hiring study and a full mixed-design study. Each guide shows how to run both and interpret their outputs.
-
-## Reuse a completed forecast
-
-If you already collected the planned study's model outputs with an earlier guide, you can apply V9 to the saved inputs in R. Choose a new output folder for each calibration.
+You can reuse model outputs saved by these guides. For a forecast without historical human data, run the following from the repository folder and choose a new output folder. The guides with human data also show how to reuse a saved study design alongside its human response counts.
 
 ```r
 source("src/R/forecast.R")
-run_forecast("without", "work/my_forecast/target/inputs", "work/my_forecast_v9")
+run_forecast("without", "work/my_forecast/target/inputs", "work/recalibrated_forecast")
 ```
 
-For historical calibration, the with-data guides show how to register each earlier project using its design and human response counts. Existing study scripts can still use a saved run to recover its design. V9 derives distribution shape and effect information from the counts and does not use an observed SD override.
+</details>
