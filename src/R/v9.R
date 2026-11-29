@@ -254,3 +254,36 @@ v9_model <- function(d) {
   }
   list(distribution=distribution, group=group, signal=signal, weight=scenario_weight, sd=scenario_sd)
 }
+
+# Deployment settings frozen on the ten development projects. Recipe indices
+# in rules.json were zero-based. Recipes 4, 1, 3 receive three extra votes.
+v9_calibrate <- function(d, recipe_weights=c(1,4,1,4,4,1,1,1,1)) {
+  x <- d$x[[1]]
+  model <- v9_model(d)
+  ensemble <- function(magnitude) {
+    p <- matrix(0,length(d$ids),length(x))
+    for (i in seq_len(9)) {
+      role <- c(.20,.45,.70)[(i-1)%/%3+1]
+      boost <- c(.65,1.10,1.55)[(i-1)%%3+1]
+      p <- p+recipe_weights[i]*model$distribution(role,boost,magnitude)
+    }
+    p/sum(recipe_weights)
+  }
+  ensemble(.30)
+}
+
+# The public study format uses one scale. Older file-based inputs can contain
+# independent designs on different grids. Run the common rule on each grid.
+v9_probabilities <- function(d) {
+  grids <- vapply(d$x,function(x) paste(sprintf("%.17g",x),collapse=","),"")
+  out <- setNames(vector("list",length(d$ids)),d$ids)
+  for (grid in unique(grids)) {
+    ids <- d$ids[grids==grid]
+    rows <- rowSums(d$C[,ids,drop=FALSE]!=0)>0
+    sub <- list(ids=ids,x=d$x[ids],bank=d$bank[ids],C=d$C[rows,ids,drop=FALSE],
+                groups=d$groups[ids])
+    p <- v9_calibrate(sub)
+    out[ids] <- lapply(seq_along(ids),function(i) as.numeric(p[i,]))
+  }
+  out
+}

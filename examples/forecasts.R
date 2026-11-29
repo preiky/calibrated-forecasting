@@ -2,9 +2,9 @@
 # hiring example or factorial_practice() for the mixed design. Both run offline.
 source("src/R/automate.R")
 
-practice_studies <- function() {
+practice_study <- function() {
   targets <- c("no_degree", "degree", "degree_reason")
-  target <- list(project_id = "hiring", population = "Residents of Sweden aged 18 to 85",
+  list(project_id = "hiring", population = "Residents of Sweden aged 18 to 85",
     question = "How moral does the hiring manager seem?", ratings = 0:100,
     anchors = "0 = Not at all moral; 100 = Extremely moral",
     conditions = list(no_degree = stimulus("Read the applicant profiles and interview decision.",
@@ -15,47 +15,6 @@ practice_studies <- function() {
                                   image = "docs/assets/university-degree.png")),
     contrasts = rbind(compare_to_reference(targets, "no_degree"),
           compare_mean_sets("average_degree_minus_no_degree", targets[2:3], targets[1])))
-  between_ids <- c("hb_control", "hb_message")
-  between <- history_design(between_ids, 1:5,
-    compare_to_reference(between_ids, "hb_control"), project_id = "earlier_between")
-  within_ids <- c("hw_parks", "hw_transit", "hw_paths")
-  within <- history_design(within_ids, 1:7,
-    compare_to_reference(within_ids, "hw_parks"), project_id = "earlier_within")
-  items <- c("parks", "paths")
-  mixed_ids <- c(paste0("hm_plain_", items), paste0("hm_info_", items))
-  mixed <- history_design(mixed_ids, 0:10,
-    average_item_contrast("info_minus_plain", items, "hm_info", "hm_plain"),
-    project_id = "earlier_mixed")
-  list(target = target, earlier_between = between, earlier_within = within, earlier_mixed = mixed)
-}
-
-practice_history <- function(studies, directory) {
-  # Three response exports as they might appear before making count tables.
-  between <- data.frame(Group = rep(c("control", "message"), each = 8),
-                        Score = c(1, 2, 2, 3, 3, 3, 4, 4, 2, 3, 3, 4, 4, 4, 5, 5))
-  within <- data.frame(Q1 = c(2, 3, 4, 4, 5, 5, 6, 6),
-                       Q2 = c(1, 2, 3, 4, 4, 5, 5, 6),
-                       Q3 = c(3, 4, 4, 5, 6, 6, 7, 7))
-  mixed <- expand.grid(Participant = 1:6, Item = c("parks", "paths"))
-  mixed$Group <- rep(rep(c("plain", "info"), each = 3), 2)
-  mixed$Score <- c(3, 4, 5, 6, 7, 7, 2, 4, 6, 5, 6, 8)
-
-  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
-  counts_file <- function(name) file.path(directory, paste0(name, "_counts.csv"))
-  for (name in c("between", "within", "mixed")) {
-    write.csv(get(name), file.path(directory, paste0("earlier_", name, "_responses.csv")),
-              row.names = FALSE)
-  }
-  h <- list(earlier_between = response_counts(between, counts_file("earlier_between"),
-              study = studies$earlier_between, targets = "Group", rating = "Score", prefix = "hb"),
-            earlier_within = response_counts(wide_responses(within,
-              c(parks = "Q1", transit = "Q2", paths = "Q3")), counts_file("earlier_within"),
-              study = studies$earlier_within, targets = "item", prefix = "hw"),
-            earlier_mixed = response_counts(mixed, counts_file("earlier_mixed"),
-              study = studies$earlier_mixed, targets = c("Group", "Item"),
-              rating = "Score", prefix = "hm"))
-  setNames(lapply(names(h), function(id) history_project(counts = h[[id]], study = studies[[id]])),
-           names(h))
 }
 
 practice_transport <- function(url, body, key) {
@@ -112,15 +71,13 @@ practice_transport <- function(url, body, key) {
   as.character(jsonlite::toJSON(out, auto_unbox = TRUE, digits = 12))
 }
 
-run_practice <- function(calibration = c("without", "with"), output = NULL,
-                         studies = practice_studies(), provider = c("ollama", "openai")) {
-  calibration <- match.arg(calibration)
+run_practice <- function(output = NULL, study = practice_study(),
+                         provider = c("ollama", "openai")) {
   provider <- match.arg(provider)
-  if (is.null(output)) output <- tempfile(paste0("practice-", calibration, "-"), tmpdir = "work")
+  if (is.null(output)) output <- tempfile("practice-", tmpdir = "work")
   dir.create(dirname(output), recursive = TRUE, showWarnings = FALSE)
   if (file.exists(output)) stop("Choose a new practice folder.")
   dir.create(output)
-  history <- if (calibration == "with") practice_history(studies, file.path(output, "example_responses"))
   if (!requireNamespace("jsonlite", quietly = TRUE)) stop("Install jsonlite before running the example.")
   with_seed <- function() {
     previous <- if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) .GlobalEnv$.Random.seed
@@ -128,15 +85,15 @@ run_practice <- function(calibration = c("without", "with"), output = NULL,
               if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
                 rm(".Random.seed", envir = .GlobalEnv))
     set.seed(3812)
-    run_study(studies$target, provider = provider, calibration = calibration,
+    run_study(study, provider = provider,
               output = file.path(output, "run"), participant_repeats = 8L,
-              history = history, execute = TRUE, transport = practice_transport)
+              execute = TRUE, transport = practice_transport)
   }
   with_seed()
   writeLines("Synthetic practice run", file.path(output, "run", ".synthetic-example"))
   # A separate synthetic export for evaluation, created after the forecast is saved.
-  responses <- do.call(rbind, lapply(names(studies$target$conditions), function(id) {
-    data.frame(condition = id, rating = quantile(studies$target$ratings,
+  responses <- do.call(rbind, lapply(names(study$conditions), function(id) {
+    data.frame(condition = id, rating = quantile(study$ratings,
       probs = c(.2, .35, .5, .5, .65, .8), type = 1, names = FALSE))
   }))
   write.csv(responses, file.path(output, "target_responses.csv"), row.names = FALSE)
@@ -175,31 +132,22 @@ factorial_practice_study <- function() {
     conditions = conditions, contrasts = contrast)
 }
 
-factorial_practice <- function(calibration = c("without", "with"),
-                               provider = c("ollama", "openai"),
+factorial_practice <- function(provider = c("ollama", "openai"),
                                directory = tempfile("factorial-", tmpdir = "work")) {
-  calibration <- match.arg(calibration, several.ok = TRUE)
   provider <- match.arg(provider)
   if (file.exists(directory)) stop("Use a new practice output directory.")
   dir.create(directory, recursive = TRUE)
   study <- factorial_practice_study()
-  # Three separate earlier projects use their own designs and scoring.
-  history <- NULL
-  if ("with" %in% calibration) {
-    history <- practice_history(practice_studies(), file.path(directory, "earlier_responses"))
-    print(review_history(history), row.names = FALSE)
-  }
-  runs <- setNames(file.path(directory, calibration), calibration)
-  for (mode in names(runs)) {
-    earlier <- if (mode == "with") history else NULL
-    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = FALSE)
-    set.seed(3812)
-    run_study(study, provider, mode, runs[[mode]], 2L, history = earlier, execute = TRUE,
-      transport = practice_transport)
-    writeLines("Synthetic practice run", file.path(runs[[mode]], ".synthetic-example"))
-  }
+  run <- file.path(directory, "run")
+  seed <- get0(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  on.exit(if (is.null(seed)) rm(".Random.seed", envir = .GlobalEnv) else
+            assign(".Random.seed", seed, envir = .GlobalEnv), add = TRUE)
+  set.seed(3812)
+  run_study(study, provider, run, participant_repeats = 2L, execute = TRUE,
+    transport = practice_transport)
+  writeLines("Synthetic practice run", file.path(run, ".synthetic-example"))
 
-  # Generate the new study's synthetic questionnaire export after both forecasts are saved.
+  # Generate the synthetic evaluation responses after saving both forecasts.
   responses <- do.call(rbind, lapply(names(study$conditions), function(id) {
     support <- pmin(5, c(2, 3, 3, 4, 4, 2) + startsWith(id, "benefits_"))
     data.frame(participant = paste(sub("_[^_]+$", "", id), 1:6, sep = "_"), condition = id,
@@ -207,10 +155,8 @@ factorial_practice <- function(calibration = c("without", "with"),
   }))
   survey <- file.path(directory, "new-study-responses.csv")
   write.csv(responses, survey, row.names = FALSE, na = "")
-  for (run in runs) {
-    counts <- composite_counts(survey, file.path(run, "target_counts.csv"), participant = "participant",
-      targets = "condition", run = run, columns = c(support = "support", worry = "worry", accept = "accept"))
-    evaluate_forecast(run, counts)
-  }
-  invisible(runs)
+  counts <- composite_counts(survey, file.path(run, "target_counts.csv"), participant = "participant",
+    targets = "condition", run = run, columns = c(support = "support", worry = "worry", accept = "accept"))
+  evaluate_forecast(run, counts)
+  invisible(run)
 }
