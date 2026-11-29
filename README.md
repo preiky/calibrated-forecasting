@@ -15,4 +15,4 @@ The R script asks language models to forecast responses to your study materials 
 2. Follow your chosen guide to install the R packages `curl` and `jsonlite` and set up the models. In a copy of [study.R](study.R), describe who will participate, what they will see, the question and response scale, and the conditions you plan to compare. Text alone is enough for a text-based study. Include an image when participants will see one.
 3. Preview the prompts and the number of model requests, then run the forecast. R saves a figure and tables with both sets of predicted rating probabilities, the mean and standard deviation for each condition, and the differences you specified. If you later collect human responses for this study, you can compare them with the saved forecast.
 
-To try the workflow first, each guide includes a short hiring example and a larger mixed-design example. Both run in R with simulated model responses. [R examples](examples/synthetic_forecast_examples.R)
+To try the workflow first, each guide includes a short example and a larger mixed-design example. Both run in R with simulated model responses. [R examples](examples/synthetic_forecast_examples.R)
