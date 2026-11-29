@@ -1,4 +1,4 @@
-# Convert scored responses into the rating counts used by calibration.
+# Convert scored responses into the rating counts used to evaluate a saved forecast.
 response_table <- function(data) {
   if (is.character(data) && length(data) == 1L) {
     header <- readLines(data, n = 1L, encoding = "UTF-8", warn = FALSE)
@@ -71,7 +71,7 @@ position_responses <- function(data, item_columns, rating_columns, participant, 
 }
 
 # For long data, targets names one ID column, or columns joined with "_".
-# A prefix can distinguish a whole project's IDs from the target project's.
+# Use a prefix when the saved target IDs start with a common prefix.
 response_counts <- function(data, file, study = NULL, run = NULL, rating = "rating",
                             targets = "condition", prefix = NULL, drop_missing = FALSE) {
   if (is.null(study) == is.null(run)) stop("Supply exactly one of study and run.")
@@ -90,7 +90,7 @@ response_counts <- function(data, file, study = NULL, run = NULL, rating = "rati
     design_ids(ids, "study targets")
     scales <- setNames(rep(list(sort(study$ratings)), length(ids)), ids)
   } else {
-    design <- v9_saved_design(file.path(run, "target", "inputs"))
+    design <- load_design(file.path(run, "target", "inputs"))
     ids <- design$ids
     scales <- design$ratings
   }
@@ -138,7 +138,7 @@ import_count_table <- function(data, file, study = NULL, run = NULL) {
   if (any(!is.finite(counts$rating)) || any(!is.finite(counts$count))) {
     stop("Use finite numeric rating and count values.")
   }
-  design <- if (is.null(study)) v9_saved_design(file.path(run, "target", "inputs")) else {
+  design <- if (is.null(study)) load_design(file.path(run, "target", "inputs")) else {
     ids <- names(study$conditions)
     scales <- setNames(rep(list(study$ratings), length(ids)), ids)
     list(ids = ids, ratings = scales, x = scales)
@@ -150,69 +150,4 @@ import_count_table <- function(data, file, study = NULL, run = NULL) {
   read_observed(stage, design)
   if (!file.rename(stage, file)) stop("Could not save the checked counts.")
   invisible(file)
-}
-
-# Import historical human data using its design or a previously saved design.
-history_from_responses <- function(run = NULL, data, file, format = c("responses", "counts"),
-                                   targets = "condition", rating = "rating",
-                                   prefix = NULL, drop_missing = FALSE, observed_sd = NULL, study = NULL) {
-  format <- match.arg(format)
-  counts <- if (format == "counts") {
-    import_count_table(data, file, study = study, run = run)
-  } else {
-    response_counts(data, file, study = study, run = run, targets = targets, rating = rating,
-                    prefix = prefix, drop_missing = drop_missing)
-  }
-  history_project(counts = counts, study = study, run = run, observed_sd = observed_sd)
-}
-
-# Join separate runs from the same project into one historical input directory.
-# Each run keeps its own rating support and contrasts. Relative run weights are explicit.
-combine_history_runs <- function(runs, counts, output, weights = rep(1, length(runs))) {
-  if (!is.character(runs) || !length(runs) || !is.character(counts) ||
-      length(counts) != length(runs) || anyNA(c(runs, counts)) ||
-      !is.numeric(weights) || length(weights) != length(runs) ||
-      any(!is.finite(weights) | weights <= 0) || !is.finite(sum(weights))) {
-    stop("Supply matching run folders, counts files and positive weights in the same order.")
-  }
-  if (file.exists(output)) stop("Choose a new combined history folder: ", output)
-  if (anyDuplicated(normalizePath(runs, mustWork = TRUE)) ||
-      anyDuplicated(normalizePath(counts, mustWork = TRUE))) {
-    stop("Use a separate saved run and counts file for each historical part.")
-  }
-  inputs <- file.path(runs, "target", "inputs")
-  designs <- lapply(inputs, v9_saved_design)
-  ids <- unlist(lapply(designs, function(d) d$ids), use.names = FALSE)
-  if (anyDuplicated(ids)) stop("Give each target in the combined project a distinct ID.")
-  labels <- unlist(lapply(designs, function(d) rownames(d$C)), use.names = FALSE)
-  if (anyDuplicated(labels)) stop("Give each contrast in the combined project a distinct name.")
-  observed <- Map(function(file, d) {
-    read_observed(file, d)
-    read_table(file, c("condition", "rating", "count"), "condition")
-  }, counts, designs)
-  C <- matrix(0,length(labels),length(ids),dimnames=list(labels,ids))
-  for (d in designs) if (nrow(d$C)) C[rownames(d$C),d$ids] <- d$C
-  pool <- function(field) do.call(c,lapply(unname(designs),function(d) d[[field]]))
-  weighted <- function(field) unlist(Map(function(d,w) {
-    v <- d[[field]]
-    if (length(v)) w*v/sum(v) else numeric()
-  },designs,weights),use.names=FALSE)
-  design <- list(ids=ids,x=pool("x"),ratings=pool("ratings"),C=C,
-                 target_weights=weighted("target_weights"),contrast_weights=weighted("contrast_weights"))
-  dir.create(dirname(output),recursive=TRUE,showWarnings=FALSE)
-  stage <- tempfile("combined-",tmpdir=dirname(output))
-  on.exit(unlink(stage,recursive=TRUE))
-  destination <- file.path(stage,"target","inputs")
-  dir.create(destination,recursive=TRUE)
-  saveRDS(design,file.path(destination,"history_design.rds"))
-  write.csv(do.call(rbind, observed), file.path(stage, "target_counts.csv"), row.names = FALSE)
-  is_practice <- vapply(runs, function(run) {
-    any(file.exists(file.path(run, c(".synthetic-example", ".manual-practice"))))
-  }, logical(1))
-  if (any(is_practice)) writeLines("Contains synthetic practice inputs", file.path(stage, ".synthetic-example"))
-  if (!file.rename(stage, output)) stop("Could not save the combined history folder.")
-  project <- history_project(run = output, counts = file.path(output, "target_counts.csv"))
-  project$runs <- runs
-  project$excluded <- unlist(lapply(unname(counts), attr, which = "excluded"))
-  project
 }

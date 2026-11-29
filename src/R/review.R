@@ -1,35 +1,15 @@
-# Inspect prespecified survey counts before fitting.
-review_history <- function(history) {
-  if (!length(history)) return(NULL)
-  do.call(rbind, lapply(names(history), function(id) {
-    entry <- history[[id]]
-    counts <- read_table(entry$counts, c("condition", "rating", "count"), "condition")
-    groups <- split(counts$count, counts$condition)
-    excluded <- attr(entry$counts, "excluded")
-    if (is.null(excluded)) excluded <- entry$excluded
-    data.frame(project = id, target = names(groups),
-      usable = vapply(groups, sum, 0.0),
-      excluded = if (length(excluded)) unname(excluded[names(groups)]) else NA_integer_,
-      distinct_ratings = vapply(groups, function(x) sum(x > 0), 0L), row.names = NULL)
-  }))
-}
-
 # List the new requests, including presentation weights and local image paths.
-forecast_presentations <- function(study, history = NULL) {
-  projects <- list("New study" = study)
-  rows <- lapply(seq_along(projects), function(i) {
-    conditions <- projects[[i]]$conditions
-    do.call(rbind, lapply(names(conditions), function(id) {
-      variants <- conditions[[id]]$presentations
-      if (is.null(variants)) variants <- list(default = c(conditions[[id]], list(weight = 1)))
-      weights <- vapply(variants, function(x) x$weight, 0.0)
-      data.frame(project = names(projects)[i], target = id, presentation = names(variants),
-        share = weights / sum(weights), image = vapply(variants, function(x) {
-          if (is.null(x$image)) "" else x$image
-        }, ""), row.names = NULL)
-    }))
-  })
-  do.call(rbind, rows)
+forecast_presentations <- function(study) {
+  conditions <- study$conditions
+  do.call(rbind, lapply(names(conditions), function(id) {
+    variants <- conditions[[id]]$presentations
+    if (is.null(variants)) variants <- list(default = c(conditions[[id]], list(weight = 1)))
+    weights <- vapply(variants, function(x) x$weight, 0.0)
+    data.frame(project = "New study", target = id, presentation = names(variants),
+      share = weights / sum(weights), image = vapply(variants, function(x) {
+        if (is.null(x$image)) "" else x$image
+      }, ""), row.names = NULL)
+  }))
 }
 
 # Return the request body for a single presentation, with no provider call.
@@ -74,7 +54,7 @@ archive_forecast_response <- function(file, run) {
   path <- normalizePath(file, winslash = "/", mustWork = TRUE)
   relative <- substring(path, nchar(root) + 2L)
   if (!startsWith(path, paste0(root, "/")) ||
-      !grepl("^(target|history/[^/]+)/responses/(.*/)?0[1-7]_[^/]+[.]json$", relative)) {
+      !grepl("^target/responses/(.*/)?0[1-7]_[^/]+[.]json$", relative)) {
     stop("Use the JSON response file named in the error, inside this run.")
   }
   if (dir.exists(file.path(root, ".running"))) stop("Wait until the original run has stopped.")

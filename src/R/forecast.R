@@ -2,7 +2,6 @@
 source("src/R/calibration.R")
 source("src/R/plot.R")
 source("src/R/v9.R")
-source("src/R/v9_history.R")
 
 write_output <- function(table, directory, name) {
   write.csv(table, file.path(directory, paste0(name, ".csv")), row.names = FALSE)
@@ -16,25 +15,39 @@ measure <- function(d, probabilities) {
   list(means = mu, sds = sd, effects = drop(d$C %*% mu))
 }
 
-save_forecast <- function(d, p, out) {
-  stopifnot(all(vapply(p, function(x) all(is.finite(x) & x >= 0) &&
-                        abs(sum(x) - 1) < 1e-8, TRUE)))
-  values <- measure(d, p)
-  probabilities <- do.call(rbind, lapply(d$ids, function(id) {
-    data.frame(condition = id, rating = d$ratings[[id]], probability = p[[id]])
-  }))
-  write_output(probabilities, out, "probabilities")
-  conditions <- data.frame(condition = d$ids, mean = values$means, sd = values$sds)
+equal_weight_forecast <- function(d) {
+  lapply(d$bank, colMeans)
+}
+
+contrast_estimates <- function(d, values) {
   marginal_sd <- vapply(seq_len(nrow(d$C)), function(i) {
     sqrt(mean(values$sds[d$C[i, ] != 0]^2))
   }, 0.0)
   standardized <- values$effects / marginal_sd
   standardized[marginal_sd == 0] <- NA_real_
-  contrasts <- data.frame(contrast = as.character(rownames(d$C)), forecast = values$effects,
-                          marginal_sd = marginal_sd, standardized_effect = standardized)
+  data.frame(forecast = values$effects, marginal_sd = marginal_sd,
+             standardized_effect = standardized)
+}
+
+save_forecast <- function(d, p, average, out) {
+  stopifnot(all(vapply(p, function(x) all(is.finite(x) & x >= 0) &&
+                        abs(sum(x) - 1) < 1e-8, TRUE)))
+  values <- measure(d, p)
+  average_values <- measure(d, average)
+  probabilities <- do.call(rbind, lapply(d$ids, function(id) {
+    data.frame(condition = id, rating = d$ratings[[id]], probability = p[[id]],
+               equal_weight_probability = average[[id]])
+  }))
+  write_output(probabilities, out, "probabilities")
+  conditions <- data.frame(condition = d$ids, mean = values$means, sd = values$sds,
+                           equal_weight_mean = average_values$means, equal_weight_sd = average_values$sds)
+  average_contrasts <- contrast_estimates(d, average_values)
+  names(average_contrasts) <- paste0("equal_weight_", names(average_contrasts))
+  contrasts <- data.frame(contrast = as.character(rownames(d$C)),
+                          contrast_estimates(d, values), average_contrasts)
   write_output(conditions, out, "conditions")
   write_output(contrasts, out, "contrasts")
-  plot_forecast(d, p, conditions, contrasts, file.path(out, "forecast.png"))
+  plot_forecast(d, p, average, conditions, contrasts, file.path(out, "forecast.png"))
   invisible(values)
 }
 
@@ -66,24 +79,28 @@ score <- function(d, prediction, observed) {
                                              d$contrast_weights) else NA_real_)
 }
 
-read_prediction <- function(path, d) {
-  forecast <- read_table(path, c("condition", "rating", "probability"), "condition")
+read_prediction <- function(path, d, column = "probability") {
+  columns <- c("condition", "rating", "probability")
+  if ("equal_weight_probability" %in% names(read.csv(path, nrows = 0L))) {
+    columns <- c(columns, "equal_weight_probability")
+  }
+  forecast <- read_table(path, columns, "condition")
   stopifnot(setequal(forecast$condition, d$ids),
             !anyDuplicated(forecast[c("condition", "rating")]))
   setNames(lapply(d$ids, function(id) {
     rows <- forecast[forecast$condition == id, ]
-    stopifnot(setequal(rows$rating, d$ratings[[id]]), all(rows$probability >= 0),
-              abs(sum(rows$probability) - 1) < 1e-8)
-    rows$probability[match(d$ratings[[id]], rows$rating)]
+    probability <- rows[[column]]
+    stopifnot(setequal(rows$rating, d$ratings[[id]]), all(probability >= 0),
+              abs(sum(probability) - 1) < 1e-8)
+    probability[match(d$ratings[[id]], rows$rating)]
   }), d$ids)
 }
 
-run_forecast <- function(..., observed_sd = NULL) {
+run_forecast <- function(...) {
   args <- as.character(c(...))
   if (length(args) < 3L) {
     stop(paste("Use one of the following commands:",
-               "without TARGET_DIR OUTPUT_DIR",
-               "with TARGET_DIR OUTPUT_DIR [PROJECT_DIR COUNTS_CSV ...]",
+               "calibrate TARGET_DIR OUTPUT_DIR",
                "evaluate TARGET_DIR OUTPUT_DIR FORECAST_CSV TARGET_COUNTS_CSV",
                sep = "\n"))
   }
@@ -91,31 +108,30 @@ run_forecast <- function(..., observed_sd = NULL) {
   d <- load_design(args[2])
   out <- args[3]
 
-  if ((mode == "without" && length(args)==3L) ||
-      (mode == "with" && length(args)>=5L && length(args) %% 2L == 1L)) {
-    projects <- list()
-    if (mode == "with") {
-      paths <- args[seq(4L,length(args),by=2L)]
-      counts <- args[seq(5L,length(args),by=2L)]
-      if (anyDuplicated(normalizePath(c(args[2],paths))) || anyDuplicated(normalizePath(counts)))
-        stop("Use separate earlier projects and counts files.")
-      projects <- Map(function(directory,file) {
-        design <- v9_saved_design(directory)
-        v9_history_summary(design, read_observed(file,design))
-      },paths,counts)
-    }
-    output <- v9_probabilities(d,projects)
+  if (mode == "calibrate" && length(args) == 3L) {
+    output <- v9_probabilities(d)
     open_output(out)
-    save_forecast(d,output,out)
-    write_output(data.frame(version="V9", mode=mode, historical_projects=length(projects)),out,"calibration")
+    save_forecast(d, output, equal_weight_forecast(d), out)
+    write_output(data.frame(version = "V9", method = "Calibrated forecast",
+                            comparison = "Equal-weight average", inputs = 8L), out, "calibration")
   } else if (mode == "evaluate" && length(args) == 5L) {
     prediction <- read_prediction(args[4], d)
     observed <- read_observed(args[5], d)
     result <- score(d, prediction, observed)
+    columns <- names(read.csv(args[4], nrows = 0L))
+    average <- if ("equal_weight_probability" %in% columns) {
+      read_prediction(args[4], d, "equal_weight_probability")
+    } else equal_weight_forecast(d)
+    comparison <- score(d, average, observed)
+    result$distributions$equal_weight_mean <- comparison$distributions$forecast_mean
+    result$distributions$equal_weight_sd <- comparison$distributions$forecast_sd
+    result$distributions$equal_weight_w1_percent_span <- comparison$distributions$w1_percent_span
+    result$effects$equal_weight_forecast <- comparison$effects$forecast
+    result$effects$equal_weight_abs_error_percent_span <- comparison$effects$abs_error_percent_span
     baselines <- lapply(seq_along(direct_sources), function(j) lapply(d$bank, function(p) p[j, ]))
     names(baselines) <- direct_sources
     baselines$uniform <- lapply(d$x, function(x) rep(1 / length(x), length(x)))
-    baselines <- c(list(calibrated = prediction), baselines)
+    baselines <- c(list("Calibrated forecast" = prediction, "Equal-weight average" = average), baselines)
     summary <- do.call(rbind, lapply(names(baselines), function(method) {
       scores <- score(d, baselines[[method]], observed)
       data.frame(method = method, w1_percent_span = scores$w1, mae_percent_span = scores$mae)

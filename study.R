@@ -3,7 +3,6 @@
 source("src/R/automate.R")  # Also loads the design helpers used below.
 
 provider <- "ollama"        # "ollama" for the open models or "openai" for the API
-calibration <- "without"    # "without" or "with" historical human data
 output <- "work/my_forecast"
 participant_repeats <- 20L   # G.A draws per presentation, in addition to six other requests.
 execute <- FALSE            # Preview first. Set TRUE to send the requests.
@@ -29,14 +28,5 @@ study <- list(
 # For a questionnaire composite, set study$composite with composite_score()
 # and set study$ratings <- composite_ratings(study$composite).
 
-history <- NULL
-# For calibration = "with", register separate human projects locally.
-# earlier <- history_design(c("control","message"), ratings=1:7,
-#                          project_id="earlier_trial")
-# history <- list(earlier_trial = history_project(study=earlier,
-#                         counts="work/earlier_counts.csv"))
-# Counts columns: condition, rating, count. With two conditions the default
-# contrast is the second minus the first. A historical model run is optional.
-
 # Preview checks your setup; execute = TRUE also sends requests and saves the forecast.
-run_study(study, provider, calibration, output, participant_repeats, history, execute)
+run_study(study, provider, output, participant_repeats, execute)
