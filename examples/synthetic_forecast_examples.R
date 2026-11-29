@@ -1,6 +1,6 @@
 # Source this file from the RStudio project root. Call run_practice() for the
 # hiring example or factorial_practice() for the mixed design. Both run offline.
-source("src/R/automate.R")
+source("src/R/run_study_forecast.R")
 
 practice_study <- function() {
   targets <- c("no_degree", "degree", "degree_reason")

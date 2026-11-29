@@ -28,7 +28,7 @@ install.packages(c("curl", "jsonlite", "rstudioapi"), repos = "https://cloud.r-p
 ```
 
 ```r
-source("src/R/automate.R")
+source("src/R/run_study_forecast.R")
 use_openai_key()
 ```
 
@@ -41,11 +41,11 @@ R uses the same frozen **V9** rule for open and proprietary models. For each con
 In the RStudio **Console**, run:
 
 ```r
-source("src/R/automate.R")
+source("src/R/run_study_forecast.R")
 open_study_file("openai")
 ```
 
-If `work/my_study.R` already exists, R opens that file with its current settings. Check that `provider <- "openai"` matches this guide. Use a new `output` folder for a different study or model configuration. If the file came from an older guide, copy your study definition into the current `study.R` template. Run from the repository root so the relative paths resolve.
+If `work/my_study.R` already exists, R opens that file with its current settings. Check that `provider <- "openai"` matches this guide. Use a new `output` folder for a different study or model configuration. If the file came from an older guide, copy your study definition into the current `study.R` template so it loads the updated scripts. Run from the repository root so the relative paths resolve.
 
 In the file that opens, fill in the population, question, allowed ratings and scale labels. Enter the materials participants will see and use the exact rating question. The file already loads the R functions you need. Paste **one** of the design blocks below after `study <- list(...)` and before the run settings at the bottom. Each block replaces the default conditions and sets the comparisons.
 
@@ -171,14 +171,14 @@ Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate mun
 | Source | Council, independent experts, residents' association | Between participants |
 | Proposal | Park, bus routes, cycle paths, street trees | Within participants |
 
-Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../examples/forecasts.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
+Each participant would join one of six frame-by-source groups and rate all four proposals. The [example script](../examples/synthetic_forecast_examples.R) uses four cyclic orders within each group, with equal assignment shares. This gives **24 forecast targets and 96 presentations**. For example, the four orders contribute to a single distribution for `plain_council_parks`.
 
 The park card appears between text blocks using `[[IMAGE]]`. Its `prior_text` describes the card when the park was shown before the current proposal. The outcome averages support, reverse-scored worry and acceptability. Each question uses a 1–5 scale and the score requires at least two answers. Responses 4, 2 and 3 give `(4 + (6 - 2) + 3) / 3 = 3.67`.
 
-The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `examples/forecasts.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
+The script compares the two frames by averaging the 12 benefits-focused cells and subtracting the average of the 12 plain cells, compares the frames for the council only, and compares the framing difference for experts with the framing difference for the council. To adapt the example, add the two lines below to `work/my_study.R` immediately after the initial study definition. Open `examples/synthetic_forecast_examples.R` to see the definitions inside `factorial_practice_study()`, or copy that function into your study file. Change the group instructions, stimuli, scoring and contrasts together so the IDs agree.
 
 ```r
-source("examples/forecasts.R")
+source("examples/synthetic_forecast_examples.R")
 study <- factorial_practice_study()
 ```
 
@@ -262,7 +262,7 @@ The calibrated forecast uses the bundled calibration settings. The equal-weight 
 
 | What you see | What to check |
 | --- | --- |
-| R cannot open `src/R/automate.R` or the vignette image | Open the extracted project and run from its root. Use `getwd()` and `file.exists("src/R/automate.R")` to check the path. |
+| R cannot open `src/R/run_study_forecast.R` or the vignette image | Open the extracted project and run from its root. Use `getwd()` and `file.exists("src/R/run_study_forecast.R")` to check the path. |
 | The preview rejects a study field | Replace the angle-bracket placeholders in the study template. Check that the target IDs in the contrasts exactly match `names(study$conditions)` and that all contrast coefficients sum to zero. |
 | The request count is larger than expected | Each presentation uses six requests plus the number of participant draws. Check the order-specific rows in `forecast_presentations(study)`. |
 | An API or local model request fails | Check the model service, model IDs and access. The error identifies the failed request. Resume from the same run folder after resolving the cause. |
@@ -307,7 +307,7 @@ Run this in the R Console from the downloaded project.
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
   install.packages("jsonlite", repos = "https://cloud.r-project.org")
 }
-source("examples/forecasts.R")
+source("examples/synthetic_forecast_examples.R")
 run <- factorial_practice(provider = "openai")
 
 results <- forecast_results(run, show_plot = FALSE)
@@ -340,13 +340,13 @@ The script saves the forecast before generating the synthetic evaluation respons
 
 The standardized effect divides the mean difference by the marginal SD across the targets in that contrast.
 
-![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/factorial-comparison.png)
+![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/municipal_policy_forecast_comparison.png)
 
 In `scores/summary.csv` the calibrated forecast has a distribution error of **10.56%** and a mean absolute contrast error of **6.55%** of the score range. The equal-weight average has errors of **10.61%** and **7.35%**, respectively. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
 
 #### Optional three-condition example
 
-For a shorter example, run `source("examples/forecasts.R")` and `short_run <- run_practice(provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
+For a shorter example, run `source("examples/synthetic_forecast_examples.R")` and `short_run <- run_practice(provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
 
 | Planned comparison | Calibrated points (standardized effect) | Equal-weight points (standardized effect) |
 | --- | ---: | ---: |
@@ -354,6 +354,6 @@ For a shorter example, run `source("examples/forecasts.R")` and `short_run <- ru
 | Degree with explanation − no degree | 10.97 (0.53) | 9.43 (0.53) |
 | Average of the two degree conditions − no degree | 9.87 (0.48) | 8.48 (0.48) |
 
-![Synthetic forecast distributions and planned contrasts](assets/practice-comparison.png)
+![Synthetic forecast distributions and planned contrasts](assets/hiring_forecast_comparison.png)
 
 [Both guides](../README.md)

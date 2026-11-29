@@ -1,7 +1,7 @@
 # Source this script in R, or run it with Rscript, from the repository folder.
-source("src/R/calibration.R")
+source("src/R/forecast_inputs.R")
 source("src/R/plot.R")
-source("src/R/v9.R")
+source("src/R/calibrated_forecast.R")
 
 write_output <- function(table, directory, name) {
   write.csv(table, file.path(directory, paste0(name, ".csv")), row.names = FALSE)

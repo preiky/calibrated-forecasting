@@ -1,4 +1,4 @@
-# Run from the repository root with Rscript --vanilla tests/v9.R.
+# Run from the repository root with Rscript --vanilla tests/test_forecast_methods.R.
 # Reference probabilities come from the frozen V9 implementation for new projects.
 source("src/R/forecast.R")
 ids <- c(paste0(rep(c("v1_", "v2_"), each = 3), c("high", "medium", "low")),
@@ -17,7 +17,7 @@ d$bank <- setNames(lapply(seq_along(ids), function(i) {
   p / rowSums(p)
 }), ids)
 
-ref <- read.csv("tests/v9_expected.csv")
+ref <- read.csv("tests/expected_calibrated_probabilities.csv")
 stopifnot(identical(ref$condition, rep(ids, each = 7)))
 p <- v9_probabilities(d)
 stopifnot(max(abs(unlist(p, use.names = FALSE) - ref$calibrated)) < 1e-7)

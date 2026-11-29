@@ -1,7 +1,7 @@
 /work/
 /data/
 *.csv
-!/tests/v9_expected.csv
+!/tests/expected_calibrated_probabilities.csv
 *.json
 *.rds
 *.RData
