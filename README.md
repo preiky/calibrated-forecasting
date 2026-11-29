@@ -9,7 +9,7 @@ The R script asks language models to forecast responses to your study materials 
 - [Proprietary models accessed through the OpenAI API](docs/Calibrated_forecast_ProprietaryModel.md). The models run remotely, so you only need R, an internet connection and API access with billing enabled.
 - [Open models run locally with Ollama](docs/Calibrated_forecast_OpenModel.md). Ollama runs on Windows, macOS and Linux. A supported NVIDIA graphics card can speed things up with CUDA, and Macs with an Apple M-series chip can use their built-in graphics. CPU-only runs are possible with enough memory, but can take substantially longer. Check [Ollama's hardware support](https://docs.ollama.com/gpu) and [installation requirements](https://ollama.com/download).
 
-If terms such as Ollama, CUDA or GPU acceleration are new to you, we recommend starting with the proprietary model guide. Running the models through the API avoids local installation and hardware compatibility issues.
+For a simpler setup, we recommend starting with the proprietary model guide. The models run remotely through the API, so there are fewer local installation and hardware compatibility issues to troubleshoot.
 
 ## Make your first forecast
 
