@@ -1,8 +1,6 @@
 # Calibrated forecasting
 
-Use this R guide to predict how participants will respond in a planned study. For example, if participants will rate a proposal on a scale from 1 to 7, you can forecast the percentage who will choose each rating and how much the average rating will differ between two versions of the proposal.
-
-The R script asks language models to forecast responses to your study materials in several ways. By default, it reports two forecasts for each condition. The **calibrated forecast** combines and adjusts eight model predictions using calibration settings developed on ten research projects. The **equal-weight average** gives each of those same eight predicted distributions one eighth of the weight. Both forecasts use the same model requests.
+This repository accompanies our article and provides two forecasting guides, one for the open models and one for the proprietary models used in the study.
 
 ## Choose your guide
 
