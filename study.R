@@ -1,6 +1,6 @@
 # Copy this file to work/my_study.R and edit the settings below.
 # Run source("work/my_study.R") from the RStudio project folder.
-source("src/R/automate.R")  # Also loads the design helpers used below.
+source("src/R/run_study_forecast.R")  # Also loads the design helpers used below.
 
 provider <- "ollama"        # "ollama" for the open models or "openai" for the API
 output <- "work/my_forecast"

@@ -1,5 +1,5 @@
 # Create blank spreadsheet templates for a study.
-source("src/R/calibration.R", local = TRUE)
+source("src/R/forecast_inputs.R", local = TRUE)
 
 validate_scale <- function(conditions, ratings) {
   if (!is.character(conditions) || !length(conditions) || anyNA(conditions) ||
