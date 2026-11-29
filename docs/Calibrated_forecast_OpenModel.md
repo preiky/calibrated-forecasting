@@ -163,7 +163,7 @@ Use a separate study run for each scale or subscale you want to forecast. The re
 
 Use the same rule to score raw survey items during [evaluation](#4-read-and-evaluate-the-results).
 
-### Worked example: a 2 × 3 × 4 mixed design
+### Example: a 2 × 3 × 4 mixed design
 
 Suppose the planned study asks adults aged 18 to 85 living in Sweden to rate municipal proposals.
 
