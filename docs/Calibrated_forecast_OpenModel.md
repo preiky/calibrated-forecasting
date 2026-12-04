@@ -11,13 +11,13 @@ Use this guide to forecast the distribution of ratings in a planned study. Fill 
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
 - [Preview and run](#3-preview-and-run-the-forecast)
 - [Read results and evaluate](#4-read-and-evaluate-the-results)
-- [Run the synthetic example and inspect the results](#run-the-synthetic-example)
+- [Test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example)
 
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete synthetic example](#run-the-synthetic-example). It starts from this download and needs only the R package `jsonlite`.
+Before forecasting your own study, [test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example). It needs only the R package `jsonlite`.
 
 Install [Ollama](https://ollama.com/download) version **0.35.1 or later**. Launch it and leave it running. Open **Terminal** in RStudio, or open your system terminal, and run:
 
@@ -254,7 +254,9 @@ preview_forecast_request(study, names(study$conditions)[1], instruction = 1,
 
 Use a presentation name from the table to inspect a different order. Inspect instruction numbers 1 through 7 to review all seven model messages. The [presentation examples](#counterbalancing-images-and-custom-presentations) cover custom and simultaneous displays.
 
-When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. Keep Ollama running while the script works. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. If a saved response is unusable, inspect the file named in the error. If you decide to retry that request, pass its path and the run folder to `archive_forecast_response()` to preserve it for review, then rerun with the same settings. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
+When the plan is correct, set `execute <- TRUE`, save the file, and run the same `source()` command again. Keep Ollama running while the script works. The script sends one request at a time. It saves the prompts, raw model responses and request log in the run folder. If the run stops after a connection failure, rerun with the same settings and output folder to continue from the saved responses. A timed-out request can still have reached the provider. Keep the saved forecast and its inputs before examining target outcomes.
+
+If a model returns an unusable response, the script archives it and retries that request once with the same prompt and settings. The R console tells you which request was retried, where the original response was saved, and whether the retry succeeded. The request log records the retry as well. If the second response is also unusable, the script saves it and stops. Review the archived responses before deciding whether to rerun. The additional request runs locally in Ollama.
 
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script and images at their original paths when resuming.
 
@@ -301,7 +303,9 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
-### Run the synthetic example
+### Test the workflow with a synthetic example
+
+Before running a forecast for your own study, try this example to check that your R setup can run the workflow and produce the expected tables and figure. It uses simulated model responses and runs without model calls. To check your connection to Ollama, follow the setup steps in this guide.
 
 Run this in the R Console from the downloaded project.
 
