@@ -59,6 +59,9 @@ def fix_links(markup, source):
 
 
 def page(title, current, body):
+    brand = '<a class="brand" href="index.html">Calibrated forecasting</a>'
+    if current == 'index.html':
+        brand = f'<h1 class="site-title">{brand}</h1>'
     navigation = [
         f'<a href="{href}"' + (' aria-current="page"' if href == current else "") + f">{label}</a>"
         for href, label in GUIDES.values()
@@ -75,7 +78,7 @@ def page(title, current, body):
 </head>
 <body>
   <header class="header"><div class="wrap bar">
-    <a class="brand" href="index.html">Calibrated forecasting</a>
+    {brand}
     <nav class="nav" aria-label="Main">{"".join(navigation)}</nav>
   </div></header>
   {body}
@@ -89,6 +92,7 @@ def page(title, current, body):
 
 def homepage():
     raw = fix_links(render_markdown("README.md"), "README.md")
+    raw = re.sub(r"<h1(?: [^>]*)?>Calibrated forecasting</h1>\s*", "", raw, count=1)
     download = (
         f'<p class="download"><a href="{GITHUB}/archive/refs/heads/main.zip">'
         "Download the repository ZIP</a></p>"
