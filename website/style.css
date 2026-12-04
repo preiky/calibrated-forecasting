@@ -1,0 +1,74 @@
+:root {
+  --ink: #24211e;
+  --quiet: #59534d;
+  --rule: #cec5ba;
+  --paper: #fcfaf6;
+  --accent: #762f39;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 20px; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 19px/1.55 "Times New Roman", Times, serif; }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:hover { color: #4a1920; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.wrap { width: min(1120px, calc(100% - 72px)); margin-inline: auto; }
+.bar {
+  min-height: 65px; display: flex; align-items: center; justify-content: space-between;
+  gap: 20px; border-bottom: 1px solid var(--rule);
+}
+.brand { font-family: "Times New Roman", Times, serif; font-size: 1.18rem; font-weight: bold; color: var(--ink); text-decoration: none; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
+.nav, .toc, .footer, .copy { font-family: "Times New Roman", Times, serif; font-size: .94rem; }
+.nav a { color: var(--quiet); text-decoration: none; font-weight: 600; }
+.nav a:hover, .nav a[aria-current] { color: var(--accent); text-decoration: underline; }
+h1, h2, h3 { font-family: "Times New Roman", Times, serif; font-weight: 700; color: var(--ink); line-height: 1.15; }
+h1 { margin: 0 0 17px; font-size: clamp(2.6rem, 5vw, 4rem); letter-spacing: -.035em; }
+.home { max-width: 860px; padding-block: 51px 50px; }
+.home h2 { border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin: 27px 0 13px; font-size: 1.75rem; }
+.home p { margin: 0 0 13px; }
+.home ul { margin: 0 0 14px; padding-left: 1.25em; }
+.home li { margin-bottom: 10px; }
+.home .download { margin-top: 21px; font-weight: 700; }
+.footer { padding: 16px 0; border-top: 1px solid var(--rule); color: var(--quiet); }
+.layout { display: grid; grid-template-columns: 205px minmax(0, 760px); gap: 46px; padding-block: 38px 70px; }
+.toc { position: sticky; top: 24px; align-self: start; padding-top: 11px; }
+.toc strong { color: var(--ink); }
+.toc ul { padding: 0; margin: 9px 0 0; list-style: none; }
+.toc a { display: block; padding: 4px 0; line-height: 1.4; color: var(--quiet); text-decoration: none; }
+.toc a:hover { color: var(--accent); text-decoration: underline; }
+.toc .indent { margin-left: 12px; }
+.article { min-width: 0; }
+.article h1 { font-size: clamp(2.4rem, 4.05vw, 3.65rem); }
+.article h2 { border-top: 1px solid var(--rule); padding-top: 14px; margin: 33px 0 13px; font-size: 1.85rem; }
+.article h3 { font-size: 1.28rem; margin-block: 25px 11px; }
+.article p { margin: 0 0 15px; }
+.article p, .article li { overflow-wrap: anywhere; }
+.article img { max-width: 100%; height: auto; }
+.article code, .article pre { font-family: Consolas, "Courier New", monospace; font-size: .81em; }
+.article code { background: #eee8df; color: #35423c; padding: .12em .26em; }
+.article pre { margin: 0; padding: 15px; overflow: auto; border: 1px solid var(--rule); background: #f1ede5; color: #242725; line-height: 1.6; }
+.pl-s, .pl-s .pl-pds { color: #22584a; }
+.pl-k, .pl-v { color: #762f39; }
+.pl-c { color: #5a5a51; }
+.pl-c1 { color: #2e5480; }
+.highlight { position: relative; margin-bottom: 16px; }
+.highlight:has(.copy) pre { padding-top: 38px; }
+.copy { position: absolute; top: 7px; right: 7px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); padding: 3px 8px; cursor: pointer; font-size: .73rem; }
+.copy:hover { border-color: var(--accent); }
+.article ul, .article ol { padding-left: 1.5em; }
+.article li { margin: 5px 0; }
+.article table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
+.article th, .article td { padding: 7px 10px; border-bottom: 1px solid var(--rule); }
+.article th { border-top: 1px solid var(--rule); }
+@media (max-width: 900px) { .layout { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 650px) {
+  .wrap { width: calc(100% - 36px); }
+  .bar { align-items: flex-start; flex-direction: column; justify-content: center; gap: 5px; padding: 10px 0; }
+  .nav { gap: 13px; font-size: .78rem; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout { padding-top: 21px; }
+  .toc { position: static; }
+  .toc .indent { display: none; }
+  .toc ul { margin-bottom: 1px; }
+  .home { padding-block: 30px 34px; }
+}
