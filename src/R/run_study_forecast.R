@@ -252,7 +252,7 @@ run_study <- function(study, provider = c("ollama", "openai"),
   uses_openai_api <- provider == "openai" && identical(transport, forecast_http)
   key <- if (uses_openai_api) Sys.getenv("OPENAI_API_KEY") else ""
   if (uses_openai_api && !nzchar(key)) stop("Set OPENAI_API_KEY before running the study.")
-  plan <- list(format = 4L, calibration_version = "V9", target = target, provider = provider,
+  plan <- list(format = 4L, target = target, provider = provider,
                models = models, participant_repeats = participant_repeats,
                temperature = temperature, max_output_tokens = max_output_tokens, requests = n)
   dir.create(output, recursive = TRUE, showWarnings = FALSE)
@@ -265,6 +265,8 @@ run_study <- function(study, provider = c("ollama", "openai"),
   on.exit(unlink(lock, recursive = TRUE), add = TRUE)
   if (file.exists(plan_path)) {
     saved <- readRDS(plan_path)
+    # Older plans stored a display label that did not affect model inputs.
+    saved$calibration_version <- NULL
     # Earlier saved forecasts can be used when they were produced from the same model inputs.
     if (identical(saved$format, 3L) && is.null(saved$historical)) {
       saved <- saved[names(plan)]

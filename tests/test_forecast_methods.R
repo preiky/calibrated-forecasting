@@ -1,5 +1,5 @@
 # Run from the repository root with Rscript --vanilla tests/test_forecast_methods.R.
-# Reference probabilities come from the frozen V9 implementation for new projects.
+# Reference probabilities come from the frozen calibration procedure for new projects.
 source("src/R/forecast.R")
 ids <- c(paste0(rep(c("v1_", "v2_"), each = 3), c("high", "medium", "low")),
          paste0(rep(paste0("s", 1:4, "_"), each = 2), c("info", "control")))
@@ -19,7 +19,7 @@ d$bank <- setNames(lapply(seq_along(ids), function(i) {
 
 ref <- read.csv("tests/expected_calibrated_probabilities.csv")
 stopifnot(identical(ref$condition, rep(ids, each = 7)))
-p <- v9_probabilities(d)
+p <- calibrated_forecast_probabilities(d)
 stopifnot(max(abs(unlist(p, use.names = FALSE) - ref$calibrated)) < 1e-7)
 average <- equal_weight_forecast(d)
 for (id in ids) {
@@ -30,7 +30,7 @@ for (id in ids) {
 # A distribution-only study can have a single condition and no contrasts.
 one <- list(ids = "single", x = list(single = d$x[[1]]), ratings = list(single = 1:7),
             C = matrix(0, 0, 1, dimnames = list(NULL, "single")), groups = c(single = 1L), bank = list(single = d$bank[[1]]))
-p <- v9_probabilities(one)$single
+p <- calibrated_forecast_probabilities(one)$single
 stopifnot(length(p) == 7, all(is.finite(p)), min(p) >= 0, abs(sum(p) - 1) < 1e-10)
 out <- tempfile()
 dir.create(out)

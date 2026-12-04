@@ -109,10 +109,10 @@ run_forecast <- function(...) {
   out <- args[3]
 
   if (mode == "calibrate" && length(args) == 3L) {
-    output <- v9_probabilities(d)
+    output <- calibrated_forecast_probabilities(d)
     open_output(out)
     save_forecast(d, output, equal_weight_forecast(d), out)
-    write_output(data.frame(version = "V9", method = "Calibrated forecast",
+    write_output(data.frame(method = "Calibrated forecast",
                             comparison = "Equal-weight average", inputs = 8L), out, "calibration")
   } else if (mode == "evaluate" && length(args) == 5L) {
     prediction <- read_prediction(args[4], d)
