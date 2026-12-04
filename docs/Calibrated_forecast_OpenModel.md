@@ -11,13 +11,13 @@ Use this guide to forecast the distribution of ratings in a planned study. Fill 
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
 - [Preview and run](#3-preview-and-run-the-forecast)
 - [Read results and evaluate](#4-read-and-evaluate-the-results)
-- [Run the synthetic example and inspect the results](#run-the-synthetic-example)
+- [Test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example)
 
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-For a first run with synthetic inputs, go straight to [the complete synthetic example](#run-the-synthetic-example). It starts from this download and needs only the R package `jsonlite`.
+Before forecasting your own study, [test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example). It needs only the R package `jsonlite`.
 
 Install [Ollama](https://ollama.com/download) version **0.35.1 or later**. Launch it and leave it running. Open **Terminal** in RStudio, or open your system terminal, and run:
 
@@ -303,7 +303,9 @@ read.csv(file.path(scores, "summary.csv"))
 
 If the export has separate group and stimulus columns, use `targets = c("group", "stimulus")` to join them in that order. The joined codes must match the forecast. If raw answers are in long format with one row per participant, target and questionnaire item, use `item = "item_id", rating = "raw_rating"` instead of `columns`. For a table with `condition,rating,count` columns, use `import_count_table()`. To evaluate again, reuse the validated counts and pass a different evaluation directory to `evaluate_forecast()`. To import revised responses, write a new counts file as well.
 
-### Run the synthetic example
+### Test the workflow with a synthetic example
+
+Before running a forecast for your own study, try this example to check that your R setup can run the workflow and produce the expected tables and figure. It uses simulated model responses and runs without model calls. To check your connection to Ollama, follow the setup steps in this guide.
 
 Run this in the R Console from the downloaded project.
 
