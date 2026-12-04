@@ -58,6 +58,10 @@ archive_forecast_response <- function(file, run) {
     stop("Use the JSON response file named in the error, inside this run.")
   }
   if (dir.exists(file.path(root, ".running"))) stop("Wait until the original run has stopped.")
+  archive_saved_response(path)
+}
+
+archive_saved_response <- function(path) {
   archive <- tempfile(paste0(basename(path), "-invalid-"), tmpdir = dirname(path))
   if (!file.rename(path, archive)) stop("Could not archive the invalid response.")
   invisible(archive)
