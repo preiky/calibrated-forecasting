@@ -109,27 +109,47 @@ read_request <- function(root, slot, request, provider, kind, ratings, key, tran
         file = log, append = TRUE)
     cat("\n", file = log, append = TRUE)
   }
-  if (!file.exists(path)) {
-    record("started")
-    text <- tryCatch(transport(request$url, request$body, key), error = function(e) {
-      record("request_error")
-      stop("Request ", slot, " failed: ", conditionMessage(e), call. = FALSE)
-    })
-    temporary <- tempfile("response-", tmpdir = root)
-    on.exit(unlink(temporary))
-    writeLines(enc2utf8(text), temporary, useBytes = TRUE)
-    if (!file.rename(temporary, path)) stop("Could not save the response for ", slot, ".")
-    record("response_saved")
-  }
-  tryCatch({
-    response <- jsonlite::fromJSON(path, simplifyVector = FALSE)
-    parse_provider_output(response, provider, kind, request$keys, ratings)
-  }, error = function(e) {
+  for (attempt in 1:2) {
+    if (!file.exists(path)) {
+      record("started")
+      response_text <- tryCatch(transport(request$url, request$body, key), error = function(e) {
+        record("request_error")
+        stop("Request ", slot, " failed: ", conditionMessage(e), call. = FALSE)
+      })
+      temporary <- tempfile("response-", tmpdir = root)
+      on.exit(unlink(temporary), add = TRUE)
+      writeLines(enc2utf8(response_text), temporary, useBytes = TRUE)
+      if (!file.rename(temporary, path)) stop("Could not save the response for ", slot, ".")
+      record("response_saved")
+    }
+    parsed <- tryCatch({
+      response <- jsonlite::fromJSON(path, simplifyVector = FALSE)
+      parse_provider_output(response, provider, kind, request$keys, ratings)
+    }, error = identity)
+    if (!inherits(parsed, "error")) {
+      if (attempt == 2L) {
+        record("retry_succeeded")
+        message("Automatic retry succeeded for ", slot, ".")
+      }
+      return(parsed)
+    }
+
     record("response_invalid")
-    stop(structure(list(message = paste0("Response ", slot, " could not be used: ", conditionMessage(e)),
-                        call = NULL, response_file = path),
-                   class = c("invalid_forecast_response", "error", "condition")))
-  })
+    archived <- archive_saved_response(path)
+    record("response_archived")
+    problem <- paste0("Response ", slot, " could not be used: ", conditionMessage(parsed),
+                      " Archived at ", archived, ".")
+    if (attempt == 2L) {
+      record("retry_failed")
+      stop(structure(list(message = paste0(problem, " The automatic retry also returned an ",
+                                           "unusable response. Review the archived responses ",
+                                           "before rerunning with the same settings."),
+                          call = NULL, response_file = archived),
+                     class = c("invalid_forecast_response", "error", "condition")))
+    }
+    record("retry_started")
+    message(problem, " Retrying once with the same request.")
+  }
 }
 
 collect_study_forecasts <- function(spec, root, provider, models, repetitions, temperature,
