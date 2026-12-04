@@ -72,3 +72,5 @@ h1 { margin: 0 0 17px; font-size: clamp(2.6rem, 5vw, 4rem); letter-spacing: -.03
   .toc ul { margin-bottom: 1px; }
   .home { padding-block: 30px 34px; }
 }
+
+.header .site-title { margin: 0; font: inherit; letter-spacing: normal; }
