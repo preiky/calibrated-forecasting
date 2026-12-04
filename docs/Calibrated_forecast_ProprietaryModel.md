@@ -19,7 +19,7 @@ Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/
 
 For a first run with synthetic inputs, go straight to [the complete synthetic example](#run-the-synthetic-example). It starts from this download and needs only the R package `jsonlite`.
 
-1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) · [API pricing](https://developers.openai.com/api/docs/pricing)
+1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) and [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
 3. In the RStudio **Console**, install the packages once. Run the second block at the start of each R session and paste the key into the password dialog. This sets the key for the current session.
 
@@ -32,7 +32,7 @@ source("src/R/run_study_forecast.R")
 use_openai_key()
 ```
 
-The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. OpenAI receives the study materials and any images specified in the study file. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+The script calls GPT-6 Luna through the Decisions API for choice probabilities and through the Responses API for generated outputs. OpenAI receives the study materials and any images specified in the study file. [Decisions API](https://developers.openai.com/api/docs/guides/decisions) and [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
 R uses the same calibration procedure for the **calibrated forecast** in both model families. For each condition of the planned study, it collects six direct forecasts and a separate population mean and SD, then reconstructs two distributions from those moments. The calibration weights the forecasts using their agreement across instructions, estimates condition means and distribution shapes, and derives each effect from the final means. Use consistent IDs for repeated manipulations, for example `park_control`, `park_info`, `bus_control` and `bus_info`. The shared words let the calibration recognize analogous contrasts across scenarios.
 

@@ -28,7 +28,7 @@ ollama pull qwen3.5:9b
 ollama list
 ```
 
-The last command should list both models. If it reports that Ollama is not running, start the Ollama app or run `ollama serve` in a separate terminal and leave it open. The two model downloads are large. R sends the decision requests to Clef-Flash and the generative requests to Qwen through Ollama on your own machine. This route uses no API key. The Ollama model builds can differ from the research checkpoints. Record the Ollama version and the model IDs shown by `ollama list`. [Clef-Flash in Ollama](https://ollama.com/library/clef-flash) · [Qwen3.5-9B in Ollama](https://ollama.com/library/qwen3.5:9b)
+The last command should list both models. If it reports that Ollama is not running, start the Ollama app or run `ollama serve` in a separate terminal and leave it open. The two model downloads are large. R sends the decision requests to Clef-Flash and the generative requests to Qwen through Ollama on your own machine. This route uses no API key. The Ollama model builds can differ from the research checkpoints. Record the Ollama version and the model IDs shown by `ollama list`. [Clef-Flash in Ollama](https://ollama.com/library/clef-flash) and [Qwen3.5-9B in Ollama](https://ollama.com/library/qwen3.5:9b)
 
 In the RStudio **Console**, install the two R packages once:
 
