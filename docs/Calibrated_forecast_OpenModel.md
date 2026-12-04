@@ -36,7 +36,7 @@ In the RStudio **Console**, install the two R packages once:
 install.packages(c("curl", "jsonlite"), repos = "https://cloud.r-project.org")
 ```
 
-R uses the same frozen **V9** rule for open and proprietary models. For each condition of the planned study, it collects six direct forecasts and a separate population mean and SD, then reconstructs two distributions from those moments. V9 weights the forecasts using their agreement across instructions, estimates condition means and distribution shapes, and derives each effect from the final means. Use consistent IDs for repeated manipulations, for example `park_control`, `park_info`, `bus_control` and `bus_info`. The shared words let V9 recognize analogous contrasts across scenarios.
+R uses the same calibration procedure for the **calibrated forecast** in both model families. For each condition of the planned study, it collects six direct forecasts and a separate population mean and SD, then reconstructs two distributions from those moments. The calibration weights the forecasts using their agreement across instructions, estimates condition means and distribution shapes, and derives each effect from the final means. Use consistent IDs for repeated manipulations, for example `park_control`, `park_info`, `bus_control` and `bus_info`. The shared words let the calibration recognize analogous contrasts across scenarios.
 
 ## 2. Define the planned study
 
@@ -258,7 +258,7 @@ When the plan is correct, set `execute <- TRUE`, save the file, and run the same
 
 If R was forcibly stopped, check that the original process has ended before removing a leftover `.running` lock. Keep the study script and images at their original paths when resuming.
 
-The calibrated forecast uses the bundled calibration settings. The equal-weight average assigns the same weight to each of the eight input distributions, including the two reconstructed from predicted moments. The same model requests produce both forecasts. `calibration.csv` records the method version and comparison.
+The calibrated forecast uses the bundled calibration settings. The equal-weight average assigns the same weight to each of the eight input distributions, including the two reconstructed from predicted moments. The same model requests produce both forecasts. `calibration.csv` records the method, its comparison and the number of inputs.
 
 ### Troubleshoot the preview and run
 
