@@ -11,13 +11,13 @@ Use this guide to forecast the distribution of ratings in a planned study. Fill 
 - [Planned contrasts](#planned-contrasts-across-multiple-targets)
 - [Preview and run](#3-preview-and-run-the-forecast)
 - [Read results and evaluate](#4-read-and-evaluate-the-results)
-- [Test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example)
+- [Try the three-condition synthetic example](#test-the-workflow-with-a-synthetic-example)
 
 ## 1. Set up R and the models
 
 Download the [ZIP from GitHub](https://github.com/preiky/calibrated-forecasting/archive/refs/heads/main.zip) and extract it. You can also open the [repository](https://github.com/preiky/calibrated-forecasting) and choose **Code → Download ZIP**. Install [R](https://cran.r-project.org/) and [RStudio Desktop](https://posit.co/download/rstudio-desktop/) if needed, then open **Calibrated forecasting.Rproj** in the extracted folder.
 
-Before forecasting your own study, [test the workflow with a synthetic example](#test-the-workflow-with-a-synthetic-example). It needs only the R package `jsonlite`.
+Before forecasting your own study, [try the three-condition synthetic example](#test-the-workflow-with-a-synthetic-example). It needs only the R package `jsonlite`.
 
 1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Select or create a project with access to GPT-6 Luna and the Decisions and Responses endpoints. Set up billing for API usage. [API quickstart](https://developers.openai.com/api/docs/quickstart) and [API pricing](https://developers.openai.com/api/docs/pricing)
 2. In the project's [API keys page](https://platform.openai.com/api-keys), create a project key and copy it. The key authenticates R's requests to your project. Keep it out of the study file and any files you share. [Project API keys](https://developers.openai.com/api/docs/guides/api-keys)
@@ -303,9 +303,36 @@ If the export has separate group and stimulus columns, use `targets = c("group",
 
 ### Test the workflow with a synthetic example
 
-Before running a forecast for your own study, try this example to check that your R setup can run the workflow and produce the expected tables and figure. It uses simulated model responses and runs without model calls. To check your connection to OpenAI, follow the setup steps in this guide.
+Before running a forecast for your own study, try this three-condition hiring example to check that your R setup can produce the expected tables and figure. It uses simulated model responses and runs without model calls. To check your connection to OpenAI, follow the setup steps in this guide.
 
 Run this in the R Console from the downloaded project.
+
+```r
+if (!requireNamespace("jsonlite", quietly = TRUE)) {
+  install.packages("jsonlite", repos = "https://cloud.r-project.org")
+}
+source("examples/synthetic_forecast_examples.R")
+short_run <- run_practice(provider = "openai")
+
+results <- forecast_results(short_run, show_plot = FALSE)
+results$conditions
+results$contrasts
+results$figure
+```
+
+You should see three conditions and three planned contrasts. Open the PNG at `results$figure` to see the forecast distributions. The example saves its files in a new folder inside `work/`.
+
+| Planned comparison | Calibrated points (standardized effect) | Equal-weight points (standardized effect) |
+| --- | ---: | ---: |
+| Degree − no degree | 8.78 (0.43) | 7.53 (0.42) |
+| Degree with explanation − no degree | 10.97 (0.53) | 9.43 (0.53) |
+| Average of the two degree conditions − no degree | 9.87 (0.48) | 8.48 (0.48) |
+
+![Synthetic forecast distributions and planned contrasts](assets/hiring_forecast_comparison.png)
+
+#### Advanced example: a 2 × 3 × 4 mixed design
+
+This example shows a mixed design with counterbalancing, composite scoring and evaluation against simulated participant responses. Run it in the R Console from the downloaded project.
 
 ```r
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
@@ -325,7 +352,7 @@ Expect 768 simulated requests across the 96 presentations. Each presentation nee
 
 The script saves the forecast before generating the synthetic evaluation responses. For each of the 24 targets, the composite rule retains five participant scores and excludes one. Open the PNG at `results$figure` to see the distributions, means, SDs and contrasts. All generated files stay in a new folder inside `work/`.
 
-#### Figure and example output
+##### Figure and example output
 
 `conditions.csv` has 24 rows. Here are the two park forecasts for the council. These means and SDs are in composite-score units.
 
@@ -347,17 +374,5 @@ The standardized effect divides the mean difference by the marginal SD across th
 ![The synthetic forecast figure with 24 score distributions, means, SDs and planned contrasts](assets/municipal_policy_forecast_comparison.png)
 
 In `scores/summary.csv` the calibrated forecast has a distribution error of **10.56%** and a mean absolute contrast error of **6.55%** of the score range. The equal-weight average has errors of **10.61%** and **7.35%**, respectively. Read `distribution_scores.csv` and `contrast_scores.csv` for the individual forecast and observed values. These results use synthetic responses.
-
-#### Optional three-condition example
-
-For a shorter example, run `source("examples/synthetic_forecast_examples.R")` and `short_run <- run_practice(provider = "openai")`, then inspect `forecast_results(short_run, show_plot = FALSE)`. This example uses the hiring materials from the between-participant section.
-
-| Planned comparison | Calibrated points (standardized effect) | Equal-weight points (standardized effect) |
-| --- | ---: | ---: |
-| Degree − no degree | 8.78 (0.43) | 7.53 (0.42) |
-| Degree with explanation − no degree | 10.97 (0.53) | 9.43 (0.53) |
-| Average of the two degree conditions − no degree | 9.87 (0.48) | 8.48 (0.48) |
-
-![Synthetic forecast distributions and planned contrasts](assets/hiring_forecast_comparison.png)
 
 [Both guides](../README.md)
