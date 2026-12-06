@@ -11,4 +11,6 @@ For a simpler setup, we recommend starting with the proprietary model guide. The
 
 ## Citation
 
-If you use this guide or its code in your research, please cite the accompanying article. We will add the full reference when the preprint is available.
+If you use this guide or its code in your research, please cite the accompanying preprint.
+
+Bauer, O., de León Olsson, O., Erlandsson, A., & Västfjäll, D. (2026). *Combined language-model forecasts outperform the best single method for predicting moral judgment experiments*. PsyArXiv. [https://doi.org/10.31234/kcape](https://doi.org/10.31234/kcape)
