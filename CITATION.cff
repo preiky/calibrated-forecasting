@@ -1,0 +1,33 @@
+cff-version: "1.2.0"
+message: "If you use this guide or its code in your research, please cite the accompanying preprint."
+title: "Calibrated forecasting"
+type: software
+authors:
+  - family-names: "Bauer"
+    given-names: "Oscar"
+  - family-names: "de León Olsson"
+    given-names: "Ola"
+  - family-names: "Erlandsson"
+    given-names: "Arvid"
+  - family-names: "Västfjäll"
+    given-names: "Daniel"
+repository-code: "https://github.com/preiky/calibrated-forecasting"
+url: "https://preiky.github.io/calibrated-forecasting/"
+preferred-citation:
+  type: unpublished
+  title: "Combined language-model forecasts outperform the best single method for predicting moral judgment experiments"
+  authors:
+    - family-names: "Bauer"
+      given-names: "Oscar"
+    - family-names: "de León Olsson"
+      given-names: "Ola"
+    - family-names: "Erlandsson"
+      given-names: "Arvid"
+    - family-names: "Västfjäll"
+      given-names: "Daniel"
+  year: 2026
+  medium: "Preprint"
+  publisher:
+    name: "PsyArXiv"
+  doi: "10.31234/kcape"
+  url: "https://doi.org/10.31234/kcape"
